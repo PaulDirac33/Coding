@@ -289,6 +289,7 @@ struct DataView: View {
         ZStack {
             if mode == .registry {
                 RegistryView(rows: filteredRows,
+                             allRows: Array(store.ledger.rows.reversed()),
                              onEdit: { editing = EditorTarget(movement: $0) },
                              onDelete: { delete($0) },
                              onImport: { showImport = true },

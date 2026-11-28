@@ -20,6 +20,7 @@ struct RegistryView: View {
     @EnvironmentObject var store: DataStore
 
     let rows: [LedgerRow]
+    let allRows: [LedgerRow]       // tutte le righe, dalla più recente: quelle fuori filtro si richiudono invece di sparire
     let onEdit: (Movement) -> Void
     let onDelete: (Movement) -> Void
     let onImport: () -> Void
@@ -90,28 +91,33 @@ struct RegistryView: View {
     // MARK: Righe
 
     private var list: some View {
-        ScrollViewReader { proxy in
+        let visible = Set(rows.map(\.id))
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        RegistryRow(row: row, selected: selection == row.id)
-                            .onTapGesture(count: 2) { onEdit(row.movement) }
-                            .simultaneousGesture(TapGesture().onEnded { selection = row.id })
-                            .contextMenu {
-                                Button("Modifica…") { onEdit(row.movement) }
-                                Divider()
-                                Button("Elimina…", role: .destructive) { pendingDelete = row.movement }
-                            }
+                    ForEach(allRows) { row in
+                        let shown = visible.contains(row.id)
+                        CollapsibleRow(open: shown) {
+                            RegistryRow(row: row, selected: selection == row.id)
+                                .onTapGesture(count: 2) { onEdit(row.movement) }
+                                .simultaneousGesture(TapGesture().onEnded { selection = row.id })
+                                .contextMenu {
+                                    Button("Modifica…") { onEdit(row.movement) }
+                                    Divider()
+                                    Button("Elimina…", role: .destructive) { pendingDelete = row.movement }
+                                }
+                        }
+                        .allowsHitTesting(shown)
+                        .accessibilityHidden(!shown)
                     }
                 }
+                .animation(.easeInOut(duration: 0.4), value: visible)
             }
             .onChange(of: selection) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
         }
-        .transaction { $0.animation = nil }
     }
-
     private var emptyState: some View {
         ContentUnavailableView {
             Label("Nessun movimento", systemImage: "tray")
@@ -218,5 +224,46 @@ private struct RegistryRow: View {
                 .frame(height: 1)
         }
         .contentShape(Rectangle())
+    }
+}
+// MARK: - Riga che si richiude
+
+/// Riduce in altezza (con animazione) la riga che contiene fino a nasconderla, sfumandola:
+/// le righe sotto salgono piano invece di scattare.
+private struct CollapsibleRow<Content: View>: View {
+    let open: Bool
+    let content: Content
+
+    init(open: Bool, @ViewBuilder content: () -> Content) {
+        self.open = open
+        self.content = content()
+    }
+
+    var body: some View {
+        CollapseLayout(progress: open ? 1 : 0) {
+            content
+        }
+        .clipped()
+        .opacity(open ? 1 : 0)
+    }
+}
+
+private struct CollapseLayout: Layout {
+    var progress: CGFloat      // 1 = riga intera, 0 = chiusa
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let sub = subviews.first else { return .zero }
+        let size = sub.sizeThatFits(proposal)
+        return CGSize(width: size.width, height: size.height * progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
