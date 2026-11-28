@@ -152,10 +152,9 @@ struct DataView: View {
 
     var bottomControls: some View {
         VStack(spacing: 8) {
-            // 1ª riga: filtro armi e contatore/menù azioni, entrambi a destra.
+            // 1ª riga: filtro armi e contatore/menù azioni, entrambi centrati.
             // Resta sempre nella vista: nei Grafici si richiude e si nasconde, ma non viene tolta e rimessa.
             HStack(spacing: 10) {
-                Spacer(minLength: 0)
                 weaponMenu
                 actionsMenu
             }
