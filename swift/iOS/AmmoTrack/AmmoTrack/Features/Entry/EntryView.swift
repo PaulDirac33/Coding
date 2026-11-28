@@ -480,32 +480,22 @@ struct EntryView: View {
 
     /// Ruota dell'orario che si apre dal tasto «Orario».
     var timePopover: some View {
-        VStack(spacing: 2) {
-            DatePicker("Orario", selection: timeBinding, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .frame(width: 220)
-            Button("Chiudi") {
-                time = nil
-                showTimePicker = false
-            }
-            .buttonStyle(.plain)
-            .font(.subheadline)
-            .foregroundStyle(Palette.danger)
-            .padding(.bottom, 8)
-        }
-        .padding(.top, 8)
+        DatePicker("Orario", selection: timeBinding, displayedComponents: .hourAndMinute)
+            .datePickerStyle(.wheel)
+            .labelsHidden()
+            .frame(width: 220)
+            .padding(.vertical, 8)
     }
 
     /// Pillola di vetro dei tasti del calendario. Come i tasti ↑ ↓: bottone semplice + glassEffect + id,
     /// così il vetro può fondersi con quello accanto.
-    func calendarPill(_ title: String, tint: Color? = nil, id: String,
+    func calendarPill(_ title: String, tint: Color? = nil, textColor: Color = Color.white, id: String,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 14, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(Color.white)
+                .foregroundStyle(textColor)
                 .padding(.horizontal, 10)
                 .frame(minWidth: 64, minHeight: 30)
                 .contentShape(Capsule())
@@ -523,6 +513,8 @@ struct EntryView: View {
             HStack(spacing: 12) {
                 if day != nil {
                     calendarPill(time.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Orario",
+                                 tint: Color.white,
+                                 textColor: Palette.militaryGreen,
                                  id: "timeButton") {
                         if time == nil { time = Date() }          // primo tocco: propone l'ora attuale
                         showTimePicker = true
