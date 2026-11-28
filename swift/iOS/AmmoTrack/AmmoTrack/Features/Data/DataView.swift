@@ -118,36 +118,26 @@ struct DataView: View {
 
     // MARK: Controlli in basso
 
-    /// Registro / Grafici (selettore di sistema).
+    /// Registro / Grafici
     var modeSelector: some View {
-        Picker("Vista", selection: $mode) {
-            ForEach(Mode.allCases) { m in
-                Image(systemName: m.symbol)
-                    .tag(m)
-                    .accessibilityLabel(m.title)
-            }
-        }
-        .pickerStyle(.segmented)
+        GlassSegmented(selection: $mode,
+                       items: Array(Mode.allCases),
+                       title: { $0.title },
+                       symbol: { $0.symbol })
     }
 
     /// Tutti · 9×21 · 22 LR …
     var caliberSelector: some View {
-        Picker("Calibro", selection: $caliberFilter) {
-            ForEach(caliberOptions, id: \.self) { f in
-                Text(filterTitle(f)).tag(f)
-            }
-        }
-        .pickerStyle(.segmented)
+        GlassSegmented(selection: $caliberFilter,
+                       items: caliberOptions,
+                       title: { filterTitle($0) })
     }
 
     /// 3 mesi · 6 mesi · 1 anno · Tutto
     var periodSelector: some View {
-        Picker("Periodo", selection: $period) {
-            ForEach(Period.allCases) { p in
-                Text(p.rawValue).tag(p)
-            }
-        }
-        .pickerStyle(.segmented)
+        GlassSegmented(selection: $period,
+                       items: Array(Period.allCases),
+                       title: { $0.rawValue })
     }
 
     var bottomControls: some View {
@@ -291,7 +281,6 @@ struct DataView: View {
                 RegistryView(rows: filteredRows,
                              allRows: Array(store.ledger.rows.reversed()),
                              onEdit: { editing = EditorTarget(movement: $0) },
-                             onDelete: { delete($0) },
                              onImport: { showImport = true },
                              selection: $selection)
                     .transition(.opacity)
@@ -304,15 +293,6 @@ struct DataView: View {
     }
 
     // MARK: Azioni
-
-    func delete(_ m: Movement) {
-        if let error = store.delete(ids: [m.id]) {
-            actionError = error
-        } else {
-            actionError = nil
-        }
-    }
-
     /// Esporta in CSV (in ordine cronologico, con i saldi) esattamente quello che si vede.
     func exportCurrent() {
         let chronological = Array(filteredRows.reversed())

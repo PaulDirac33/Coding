@@ -2,7 +2,7 @@
 //  RegistryView.swift
 //
 //  Il registro: un movimento per riga, con i saldi del calibro dopo di esso (ricaricate, comprate, totale),
-//  come le colonne del foglio Numbers. Doppio clic = modifica, clic destro = modifica/elimina.
+//  come le colonne del foglio Numbers. oppio tocco = modifica (e da lì elimina).
 //  Le righe in cui l'uscita porta un saldo sotto zero sono in rosso: di solito manca un movimento.
 //
 
@@ -22,16 +22,9 @@ struct RegistryView: View {
     let rows: [LedgerRow]
     let allRows: [LedgerRow]       // tutte le righe, dalla più recente: quelle fuori filtro si richiudono invece di sparire
     let onEdit: (Movement) -> Void
-    let onDelete: (Movement) -> Void
     let onImport: () -> Void
 
     @Binding var selection: String?
-    @State private var pendingDelete: Movement? = nil
-
-    private var deleteBinding: Binding<Bool> {
-        Binding(get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } })
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,15 +41,6 @@ struct RegistryView: View {
         .scrollsBelowWidth(960)      // iPhone: la tabella resta larga e scorre di lato
         .liquidGlass(cornerRadius: 22)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .confirmationDialog("Eliminare questo movimento?",
-                            isPresented: deleteBinding,
-                            titleVisibility: .visible,
-                            presenting: pendingDelete) { m in
-            Button("Elimina", role: .destructive) { onDelete(m) }
-            Button("Annulla", role: .cancel) {}
-        } message: { m in
-            Text("\(m.title) di \(numText(abs(m.quantity))) del \(dayText(m.date)). Resta una copia di sicurezza in Backup/.")
-        }
     }
 
     // MARK: Intestazione delle colonne
@@ -101,11 +85,6 @@ struct RegistryView: View {
                             RegistryRow(row: row, selected: selection == row.id)
                                 .onTapGesture(count: 2) { onEdit(row.movement) }
                                 .simultaneousGesture(TapGesture().onEnded { selection = row.id })
-                                .contextMenu {
-                                    Button("Modifica…") { onEdit(row.movement) }
-                                    Divider()
-                                    Button("Elimina…", role: .destructive) { pendingDelete = row.movement }
-                                }
                         }
                         .allowsHitTesting(shown)
                         .accessibilityHidden(!shown)
