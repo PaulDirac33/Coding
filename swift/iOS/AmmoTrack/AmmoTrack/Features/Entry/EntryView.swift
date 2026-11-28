@@ -92,6 +92,8 @@ struct EntryView: View {
     @State var look = ProvenanceLook(selector: true, bought: false, name: "")   // aspetto mostrato di selettore e tasti
     @State var pageHeight: CGFloat = 700     // altezza della pagina (misurata)
     @State var slotTop: CGFloat = 300        // distanza del tasto armi dall'alto della pagina (misurata)
+    @State var time: Date? = nil             // orario scelto per un giorno passato (nil = nessun orario)
+    @State var showTimePicker = false        // selettore dell'orario, aperto dal tasto «Orario» del calendario
 
     let maxLength = 6        // cifre massime nella casella
     /// Secondi fra l'inizio della chiusura del banner e il fondersi/dividersi dei tasti.
@@ -430,7 +432,9 @@ struct EntryView: View {
 
     var dateTitle: String {
         if let d = day {
-            return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            var s = d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            if let t = time { s += " · " + t.formatted(date: .omitted, time: .shortened) }
+            return s
         }
         return "Oggi · \(Date().formatted(.dateTime.day().month(.abbreviated)))"
     }
@@ -456,9 +460,87 @@ struct EntryView: View {
         }
     }
 
+    /// Cambia giorno animando i tasti del calendario: con un giorno passato «Orario» esce da «Oggi»
+    /// verso sinistra; tornando a oggi viene riassorbito e l'orario scelto si azzera.
+    func setDay(_ new: Date?) {
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+            day = new
+            if new == nil { time = nil }
+        }
+    }
+
     var dayBinding: Binding<Date> {
         Binding(get: { day ?? Date() },
-                set: { new in day = Cal.cal.isDateInToday(new) ? nil : new })
+                set: { new in setDay(Cal.cal.isDateInToday(new) ? nil : new) })
+    }
+
+    var timeBinding: Binding<Date> {
+        Binding(get: { time ?? Date() }, set: { time = $0 })
+    }
+
+    /// Ruota dell'orario che si apre dal tasto «Orario».
+    var timePopover: some View {
+        VStack(spacing: 2) {
+            DatePicker("Orario", selection: timeBinding, displayedComponents: .hourAndMinute)
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .frame(width: 220)
+            Button("Chiudi") {
+                time = nil
+                showTimePicker = false
+            }
+            .buttonStyle(.plain)
+            .font(.subheadline)
+            .foregroundStyle(Palette.danger)
+            .padding(.bottom, 8)
+        }
+        .padding(.top, 8)
+    }
+
+    /// Pillola di vetro dei tasti del calendario. Come i tasti ↑ ↓: bottone semplice + glassEffect + id,
+    /// così il vetro può fondersi con quello accanto.
+    func calendarPill(_ title: String, tint: Color? = nil, id: String,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(),
+                     in: Capsule())
+        .glassMorphID(id, in: buttonsNS)
+    }
+
+    /// «Orario» (solo con un giorno passato), «Oggi», «Fine». Con un giorno passato «Orario» esce da «Oggi»
+    /// verso sinistra e i tre tasti si ricentrano; tornando a oggi viene riassorbito.
+    var calendarButtons: some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                if day != nil {
+                    calendarPill(time.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Orario",
+                                 id: "timeButton") {
+                        if time == nil { time = Date() }          // primo tocco: propone l'ora attuale
+                        showTimePicker = true
+                    }
+                    .popover(isPresented: $showTimePicker) {
+                        timePopover.presentationCompactAdaptation(.popover)
+                    }
+                }
+                calendarPill("Oggi", id: "todayButton") {
+                    if day == nil { showCalendar = false } else { setDay(nil) }
+                }
+                calendarPill("Fine", tint: Palette.militaryGreen, id: "doneButton") {
+                    showCalendar = false
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .focusEffectDisabled()
     }
 
     /// Contenuto del foglio del calendario (il nome è rimasto "popover" per non toccare altro).
@@ -469,27 +551,7 @@ struct EntryView: View {
                 .labelsHidden()
                 .dynamicTypeSize(...DynamicTypeSize.large)       // il testo del calendario non supera la misura standard
 
-            HStack(spacing: 12) {
-                Button {
-                    day = nil
-                    showCalendar = false
-                } label: {
-                    Text("Oggi").fontWeight(.semibold).frame(width: 64)               // larghezza del testo: la pillola si stringe attorno
-                }
-                .glassButton()
-                .buttonBorderShape(.capsule)
-
-                Button {
-                    showCalendar = false
-                } label: {
-                    Text("Fine").fontWeight(.semibold).frame(width: 64)
-                }
-                .keyboardShortcut(.defaultAction)
-                .glassProminentButton()
-                .buttonBorderShape(.capsule)
-            }
-            .controlSize(.small)
-            .focusEffectDisabled()
+            calendarButtons
         }
         .padding(.horizontal, 16)
         .padding(.top, 16)                                       // spazio per la barretta di trascinamento
