@@ -109,6 +109,7 @@ struct RegistryView: View {
                 if let id { proxy.scrollTo(id) }
             }
         }
+        .transaction { $0.animation = nil }
     }
 
     private var emptyState: some View {

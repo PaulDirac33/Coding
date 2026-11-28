@@ -156,6 +156,8 @@ struct DataView: View {
             // Resta sempre nella vista: nei Grafici si richiude e si nasconde, ma non viene tolta e rimessa.
             HStack(spacing: 10) {
                 weaponMenu
+                    .id(weaponFilterName)        // NUOVO: a ogni nome diverso il tasto nasce già della larghezza giusta
+                    .transition(.opacity)        // NUOVO: dissolvenza tra il tasto vecchio e quello nuovo
                 actionsMenu
             }
             .frame(height: mode == .registry ? 40 : 0)
@@ -218,9 +220,12 @@ struct DataView: View {
             Text(weaponFilterName)
                 .font(.system(size: 14, weight: isFilterActive ? .semibold : .medium))
                 .foregroundStyle(isFilterActive ? Color.white : Color.white.opacity(0.75))
+                .contentTransition(.opacity)                                        // ← AGGIUNGI
                 .lineLimit(1)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 14)
+                .frame(width: 190, height: 40)
+                .animation(.easeInOut(duration: 0.35), value: weaponFilterName)    // ← AGGIUNGI
                 .glassCapsule()
                 .contentShape(Capsule())
         }
@@ -229,7 +234,11 @@ struct DataView: View {
     }
 
     private func filterItem(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            // Aspetto che il menù finisca di chiudersi: finché si chiude il tasto mostra ancora il testo vecchio,
+            // quindi la dissolvenza non si vedrebbe, e la lista si ricostruirebbe nello stesso istante (scatti).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { action() }
+        } label: {
             if selected {
                 Label(title, systemImage: "checkmark")
             } else {
@@ -260,8 +269,12 @@ struct DataView: View {
             Text("#\(numText(filteredRows.count))")
                 .font(.system(size: 13, weight: .bold).monospacedDigit())
                 .foregroundStyle(Color.white)
-                .padding(.horizontal, 14)
-                .frame(minWidth: 44, minHeight: 40)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 10)
+                .frame(width: 72, height: 40)
                 .glassCapsule()
                 .contentShape(Capsule())
         }
