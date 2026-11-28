@@ -21,7 +21,7 @@ extension EntryView {
 
     func closePicker() {
         if pickerOpen {
-            withAnimation(.smooth(duration: 0.28)) { pickerOpen = false }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { pickerOpen = false }
         }
     }
     // MARK: Tastiera
@@ -87,8 +87,13 @@ extension EntryView {
         var date = Date()
         var hasTime = true
         if let d = day, !Cal.cal.isDateInToday(d) {
-            date = Cal.stamp(day: d, kind: kind)
-            hasTime = false
+            if let t = time {                                    // giorno passato con orario scelto
+                let c = Cal.cal.dateComponents([.hour, .minute], from: t)
+                date = Cal.at(Cal.startOfDay(d), hour: c.hour ?? 0, minute: c.minute ?? 0, second: 0)
+            } else {                                             // giorno passato senza orario: ora convenzionale
+                date = Cal.stamp(day: d, kind: kind)
+                hasTime = false
+            }
         }
 
         let m = Movement(date: date,

@@ -92,6 +92,8 @@ struct EntryView: View {
     @State var look = ProvenanceLook(selector: true, bought: false, name: "")   // aspetto mostrato di selettore e tasti
     @State var pageHeight: CGFloat = 700     // altezza della pagina (misurata)
     @State var slotTop: CGFloat = 300        // distanza del tasto armi dall'alto della pagina (misurata)
+    @State var time: Date? = nil             // orario scelto per un giorno passato (nil = nessun orario)
+    @State var showTimePicker = false        // selettore dell'orario, aperto dal tasto «Orario» del calendario
 
     let maxLength = 6        // cifre massime nella casella
     /// Secondi fra l'inizio della chiusura del banner e il fondersi/dividersi dei tasti.
@@ -419,7 +421,7 @@ struct EntryView: View {
     /// Il campo di testo vero, invisibile: porta la tastiera (vedi DigitsInput.swift). Compare solo toccando la casella.
     /// Le cifre le disegna la casella; qui dentro c'è solo il testo digitato.
     var amountField: some View {
-        DigitsInputField(text: $inputText, isFocused: $inputFocused, style: entryKeyboardStyle)
+        DigitsInputField(text: $inputText, isFocused: $inputFocused)
             .frame(width: 1, height: 1)
             .opacity(0.02)
             .allowsHitTesting(false)
@@ -430,7 +432,9 @@ struct EntryView: View {
 
     var dateTitle: String {
         if let d = day {
-            return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            var s = d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            if let t = time { s += " · " + t.formatted(date: .omitted, time: .shortened) }
+            return s
         }
         return "Oggi · \(Date().formatted(.dateTime.day().month(.abbreviated)))"
     }
@@ -441,61 +445,111 @@ struct EntryView: View {
         Button {
             showCalendar = true
         } label: {
-            HStack(spacing: 5) {
-                Text(dateTitle)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(day == nil ? Palette.muted : Palette.reloaded)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Palette.muted)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .contentShape(Rectangle())
+            Text(dateTitle)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(day == nil ? Palette.muted : Palette.reloaded)
+                .padding(.horizontal, 12)
+                .padding(.top, 2)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
-            calendarPopover.presentationCompactAdaptation(.popover)
+        .sheet(isPresented: $showCalendar) {
+            calendarPopover
+                .presentationDetents([.height(400)])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// Cambia giorno animando i tasti del calendario: con un giorno passato «Orario» esce da «Oggi»
+    /// verso sinistra; tornando a oggi viene riassorbito e l'orario scelto si azzera.
+    func setDay(_ new: Date?) {
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+            day = new
+            if new == nil { time = nil }
         }
     }
 
     var dayBinding: Binding<Date> {
         Binding(get: { day ?? Date() },
-                set: { new in day = Cal.cal.isDateInToday(new) ? nil : new })
+                set: { new in setDay(Cal.cal.isDateInToday(new) ? nil : new) })
     }
 
-    /// Il popover prende la larghezza del calendario (niente larghezza fissa) più un piccolo margine.
-    /// I due tasti si dividono quella larghezza, vicini, in vetro a capsula (alone tondo, non squadrato).
+    var timeBinding: Binding<Date> {
+        Binding(get: { time ?? Date() }, set: { time = $0 })
+    }
+
+    /// Ruota dell'orario che si apre dal tasto «Orario».
+    var timePopover: some View {
+        DatePicker("Orario", selection: timeBinding, displayedComponents: .hourAndMinute)
+            .datePickerStyle(.wheel)
+            .labelsHidden()
+            .frame(width: 220)
+            .padding(.vertical, 8)
+    }
+
+    /// Pillola di vetro dei tasti del calendario. Come i tasti ↑ ↓: bottone semplice + glassEffect + id,
+    /// così il vetro può fondersi con quello accanto.
+    func calendarPill(_ title: String, tint: Color? = nil, textColor: Color = Color.white, id: String,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(textColor)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(),
+                     in: Capsule())
+        .glassMorphID(id, in: buttonsNS)
+    }
+
+    /// «Orario» (solo con un giorno passato), «Oggi», «Fine». Con un giorno passato «Orario» esce da «Oggi»
+    /// verso sinistra e i tre tasti si ricentrano; tornando a oggi viene riassorbito.
+    var calendarButtons: some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                if day != nil {
+                    calendarPill(time.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Orario",
+                                 tint: Color.white,
+                                 textColor: Palette.militaryGreen,
+                                 id: "timeButton") {
+                        if time == nil { time = Date() }          // primo tocco: propone l'ora attuale
+                        showTimePicker = true
+                    }
+                    .popover(isPresented: $showTimePicker) {
+                        timePopover.presentationCompactAdaptation(.popover)
+                    }
+                }
+                calendarPill("Oggi", id: "todayButton") {
+                    if day == nil { showCalendar = false } else { setDay(nil) }
+                }
+                calendarPill("Fine", tint: Palette.militaryGreen, id: "doneButton") {
+                    showCalendar = false
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .focusEffectDisabled()
+    }
+
+    /// Contenuto del foglio del calendario (il nome è rimasto "popover" per non toccare altro).
     var calendarPopover: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             DatePicker("Data", selection: dayBinding, in: ...Date(), displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))   // spigoli tondi, e taglia l'anello di focus
+                .dynamicTypeSize(...DynamicTypeSize.large)       // il testo del calendario non supera la misura standard
 
-            HStack(spacing: 8) {
-                Button {
-                    day = nil
-                    showCalendar = false
-                } label: {
-                    Text("Oggi").frame(maxWidth: .infinity)
-                }
-                .glassButton()
-                .buttonBorderShape(.capsule)
-
-                Button {
-                    showCalendar = false
-                } label: {
-                    Text("Fine").frame(maxWidth: .infinity)
-                }
-                .keyboardShortcut(.defaultAction)
-                .glassProminentButton()
-                .buttonBorderShape(.capsule)
-            }
-            .focusEffectDisabled()                           // niente anello di focus quadrato sui tasti
+            calendarButtons
         }
-        .padding(12)
-        .fixedSize()
+        .padding(.horizontal, 16)
+        .padding(.top, 16)                                       // spazio per la barretta di trascinamento
+        .padding(.bottom, 6)
+        .frame(maxWidth: 420)                                    // iPad: il foglio è più largo, il calendario no
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Provenienza
@@ -504,14 +558,8 @@ struct EntryView: View {
     var provenanceRow: some View {
         ZStack {
             if look.selector {
-                Picker("Provenienza", selection: provenanceBinding) {
-                    ForEach(Provenance.allCases) { p in
-                        Text(p.label).tag(p)
-                    }
-                }
-                .pickerStyle(.segmented)                  // quello di sistema: Liquid Glass vero, la lente scorre
-                .frame(width: EntryLayout.controlWidth)
-                .transition(.opacity)
+                ProvenanceSelector(selection: provenanceBinding)
+                    .transition(.opacity)
             } else {
                 HStack(spacing: 6) {
                     Image(systemName: Provenance.bought.symbol)
@@ -524,7 +572,7 @@ struct EntryView: View {
                 .transition(.opacity)
             }
         }
-        .frame(width: EntryLayout.columnWidth, height: 40)
+        .frame(width: EntryLayout.columnWidth, height: ProvenanceSelector.height)
         .overlay(alignment: .leading) { undoButton }
         .overlay(alignment: .trailing) { redoButton }
     }
