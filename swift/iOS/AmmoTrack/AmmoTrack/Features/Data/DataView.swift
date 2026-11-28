@@ -88,15 +88,16 @@ struct DataView: View {
     // MARK: Corpo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ErrorLine(text: actionError)
-            content
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .safeAreaInset(edge: .bottom, spacing: 10) {
-            bottomControls
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                ErrorLine(text: actionError)
+                content
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            bottomControls          // sotto la lista, non più sovrapposti: la lista non può prendersi i loro tocchi
         }
         .sheet(item: $editing) { target in
             MovementEditor(original: target.movement, onClose: { editing = nil })
@@ -151,6 +152,17 @@ struct DataView: View {
 
     var bottomControls: some View {
         VStack(spacing: 8) {
+            // 1ª riga: filtro armi e contatore/menù azioni, entrambi a destra.
+            // Resta sempre nella vista: nei Grafici si richiude e si nasconde, ma non viene tolta e rimessa.
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                weaponMenu
+                actionsMenu
+            }
+            .frame(height: mode == .registry ? 40 : 0)
+            .opacity(mode == .registry ? 1 : 0)
+            .allowsHitTesting(mode == .registry)
+            .accessibilityHidden(mode != .registry)
             ViewThatFits(in: .horizontal) {
                 // iPad: i tre selettori su una riga.
                 HStack(spacing: 12) {
@@ -173,18 +185,9 @@ struct DataView: View {
                     periodSelector
                 }
             }
-
-            if mode == .registry {
-                HStack(spacing: 10) {
-                    weaponMenu
-                    Spacer(minLength: 0)
-                    actionsMenu
-                }
-            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
-        .animation(.easeOut(duration: 0.2), value: mode)
     }
 
     /// Filtro per arma (solo nel registro): menù di sistema, che si apre verso l'alto.
@@ -285,7 +288,6 @@ struct DataView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeOut(duration: 0.2), value: mode)
     }
 
     // MARK: Azioni
