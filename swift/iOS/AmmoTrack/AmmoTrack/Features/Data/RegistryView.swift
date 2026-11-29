@@ -78,7 +78,7 @@ struct RegistryView: View {
         let visible = Set(rows.map(\.id))
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     ForEach(allRows) { row in
                         let shown = visible.contains(row.id)
                         CollapsibleRow(open: shown) {
