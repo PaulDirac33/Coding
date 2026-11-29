@@ -75,21 +75,22 @@ struct MovementEditor: View {
                     .reportHeight()
             }
 
-            HStack {
-                if original != nil {
-                    Button("Elimina", role: .destructive) { confirmDelete = true }
-                        .glassButton()
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    if original != nil {
+                        editorPill("Elimina", tint: Color.white, textColor: Palette.militaryGreen, role: .destructive) {
+                            confirmDelete = true
+                        }
+                    }
+                    editorPill("Annulla") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    editorPill("Salva", tint: Palette.militaryGreen) { save() }
+                        .keyboardShortcut(.defaultAction)
                 }
-                Spacer()
-                Button("Annulla") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button("Salva") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .focusEffectDisabled()
+            .frame(maxWidth: .infinity)                  // i pulsanti restano centrati
+            .padding(.top, 8)
             .padding(.bottom, 20)
             .reportHeight()
         }
@@ -204,7 +205,21 @@ struct MovementEditor: View {
             .frame(height: 1)
             .padding(.leading, 16)
     }
-
+    /// Pillola di vetro come i tasti del calendario (stessa misura, stesso carattere).
+    private func editorPill(_ title: String, tint: Color? = nil, textColor: Color = Color.white,
+                            role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(textColor)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(),
+                     in: Capsule())
+    }
     // MARK: Azioni
 
     private func save() {
