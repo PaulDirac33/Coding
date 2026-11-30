@@ -93,17 +93,17 @@ struct ImportChooserSheet: View {
                         detail: "Il foglio con le colonne RICARICATE, COMPRATE, AGGIUNTE, SPARATE e TOTALE. Un file per calibro: l'app controlla i saldi riga per riga.",
                         headers: ["Denunciate:\n600", "RICARICATE", "COMPRATE", "AGGIUNTE\n(RICARICATE)",
                                   "AGGIUNTE\n(COMPRATE)", "SPARATE\n(RICARICATE)", "SPARATE\n(COMPRATE)", "TOTALE"],
-                        rows: [["1 Apr 16", "0", "0", "", "200", "", "", "200"],
-                               ["17 Apr 16", "0", "200", "", "", "", "100", "100"],
-                               ["18 Apr 16", "0", "100", "100", "", "", "", "200"]]
+                        rows: [["1 Apr 76", "0", "0", "", "200", "", "", "200"],
+                               ["24 Jan 84", "0", "200", "", "", "", "100", "100"],
+                               ["9 Jan 07", "0", "100", "100", "", "", "", "200"]]
                     ) { go(.numbers) }
                     
                     ImportOptionCard(
                         title: "Importa CSV di AmmoTrack",
                         detail: "Il file generato dall'esportazione di AmmoTrack (pagina Dati ▸ Esporta), con ora, arma e matricola. Le armi non ancora registrate vengono create; i movimenti già presenti non si duplicano.",
                         headers: ["data", "ora", "calibro", "tipo", "provenienza", "variazione", "arma", "matricola", "…"],
-                        rows: [["2026-03-02", "", "9×21", "Ricarica", "ricaricate", "200", "", "", "…"],
-                               ["2026-03-14", "18:42:10", "9×21", "Sparo", "ricaricate", "-50", "Glock 34", "0123", "…"]]
+                        rows: [["1976-04-01", "", "9×21", "Ricarica", "ricaricate", "200", "", "", "…"],
+                               ["2007-01-09", "09:41:00", "9×21", "Sparo", "ricaricate", "-50", "Beretta 92", "0123", "…"]]
                     ) { go(.ammotrack) }
                     
                 }
