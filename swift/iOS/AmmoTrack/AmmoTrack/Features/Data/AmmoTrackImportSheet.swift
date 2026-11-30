@@ -40,7 +40,7 @@ struct AmmoTrackImportSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Scegli un file esportato da AmmoTrack (pagina Dati ▸ Esporta). Si importano anche ora e arma; le armi e i calibri che non esistono ancora vengono registrati, i movimenti già presenti non si duplicano. I saldi del file si ignorano: si ricalcolano dai movimenti.")
+                    Text(Self.introText)
                         .font(.callout)
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -231,4 +231,7 @@ struct AmmoTrackImportSheet: View {
             dismiss()
         }
     }
+    /// Testo della pagina: lo riusa anche il foglio Numbers come misura di altezza.
+    static let introText = "Scegli un file esportato da AmmoTrack (pagina Dati ▸ Esporta). Si importano anche ora e arma; le armi e i calibri che non esistono ancora vengono registrati, i movimenti già presenti non si duplicano. I saldi del file si ignorano: si ricalcolano dai movimenti."
 }
+

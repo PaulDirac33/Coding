@@ -13,9 +13,10 @@ import UniformTypeIdentifiers
 struct ImportSheet: View {
     @EnvironmentObject var store: DataStore
     @Environment(\.dismiss) private var dismiss
-
+    @State private var caliberOpen = false
     @State private var caliberID = ""
     @State private var choosing = false
+    
     @State private var fileName = ""
     @State private var sheetText: String? = nil
     @State private var report: NumbersImportReport? = nil
@@ -32,12 +33,81 @@ struct ImportSheet: View {
     }
 
     private var caliberPicker: some View {
-        Picker("Calibro del foglio", selection: $caliberID) {
+        Button {
+            withAnimation(.smooth(duration: 0.25)) { caliberOpen.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(store.config.caliber(caliberID)?.name ?? "Calibro")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.black.opacity(0.75))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Palette.militaryGreen)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(Glass.regular.tint(Palette.desert).interactive(), in: Capsule())
+        .anchorPreference(key: CaliberAnchorKey.self, value: .bounds) { $0 }
+    }
+
+    /// La bolla con i calibri: larga quanto il suo contenuto, di vetro, senza freccia.
+    private var caliberBubble: some View {
+        VStack(alignment: .leading, spacing: 2) {
             ForEach(store.config.calibers) { c in
-                Text(c.name).tag(c.id)
+                Button {
+                    caliberID = c.id
+                    closeCaliberList()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Palette.desert)
+                            .opacity(c.id == caliberID ? 1 : 0)
+                        Text(c.name)
+                            .font(.system(size: 14, weight: c.id == caliberID ? .semibold : .medium))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .frame(width: 260)
+        .padding(6)
+        .fixedSize()
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+    }
+
+    private func closeCaliberList() {
+        withAnimation(.smooth(duration: 0.25)) { caliberOpen = false }
+    }
+
+    /// Testo + calibro. Un testo nascosto, uguale a quello della pagina AmmoTrack, fa da misura:
+    /// finché non scegli il file questa parte è alta come lì, e i due fogli hanno la stessa altezza.
+    private var intro: some View {
+        ZStack(alignment: .top) {
+            Text(AmmoTrackImportSheet.introText)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .hidden()
+
+            VStack(spacing: 10) {
+                Text("In Numbers: File ▸ Esporta ▸ CSV, un file per calibro. Scegli calibro e file: l'app controlla i saldi con la colonna TOTALE.")
+                    .font(.callout)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                caliberPicker
+                fileLabel
+            }
+        }
     }
 
     @ViewBuilder
@@ -66,22 +136,7 @@ struct ImportSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("In Numbers: File ▸ Esporta ▸ CSV, un file per calibro. Qui scegli il calibro del foglio e il file: l'app ricostruisce i movimenti e controlla che i saldi tornino con la colonna TOTALE.")
-                        .font(.callout)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    // iPhone: il calibro e il nome del file vanno su due righe se non c'è posto.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            caliberPicker
-                            fileLabel
-                        }
-                        VStack(alignment: .leading, spacing: 10) {
-                            caliberPicker
-                            fileLabel
-                        }
-                    }
+                    intro
 
                     if let r = report {
                         reportView(r)
@@ -93,6 +148,7 @@ struct ImportSheet: View {
                 .reportHeight()
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize)
 
             SheetButtonBar {
                 SheetPill(fileName.isEmpty ? "Scegli file…" : "Cambia file…",
@@ -103,6 +159,23 @@ struct ImportSheet: View {
                           tint: (report?.isConsistent ?? true) ? Palette.militaryGreen : Palette.warning) { runImport() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canImport)
+            }
+        }
+        .overlayPreferenceValue(CaliberAnchorKey.self) { anchor in
+            GeometryReader { proxy in
+                if caliberOpen, let anchor {
+                    let pill = proxy[anchor]
+                    ZStack(alignment: .topLeading) {
+                        Color.clear                                   // tocco fuori dalla bolla: la chiude
+                            .contentShape(Rectangle())
+                            .onTapGesture { closeCaliberList() }
+                        caliberBubble
+                            .alignmentGuide(.leading) { $0.width / 2 }    // centrata sulla pillola
+                            .alignmentGuide(.top) { $0.height + 8 }       // si apre sopra, a 8 pt
+                            .offset(x: pill.midX, y: pill.minY)
+                            .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
+                    }
+                }
             }
         }
         .onAppear {
@@ -264,5 +337,12 @@ struct ImportSheet: View {
         } else {
             dismiss()
         }
+    }
+}
+/// Posizione della pillola del calibro, per mettere la bolla della scelta sopra di essa.
+nonisolated struct CaliberAnchorKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
