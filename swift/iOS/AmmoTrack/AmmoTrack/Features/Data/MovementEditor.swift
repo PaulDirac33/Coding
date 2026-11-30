@@ -287,12 +287,12 @@ struct MovementEditor: View {
 // MARK: - Altezza del foglio
 
 /// Ogni parte del foglio comunica la propria altezza e le altezze si sommano: è l'altezza del foglio.
-private nonisolated struct SheetHeightKey: PreferenceKey {
+nonisolated struct SheetHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
 }
 
-private extension View {
+extension View {
     func reportHeight() -> some View {
         background {
             GeometryReader { geo in
