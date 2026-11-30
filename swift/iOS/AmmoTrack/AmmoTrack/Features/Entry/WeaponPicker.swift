@@ -1290,7 +1290,11 @@ private final class PickerPresenterCoordinator {
                 scheduleOpen()
             }
         } else if overlay != nil, !isClosing {
-            close()
+            // Non si chiude dentro l'aggiornamento di SwiftUI: si aspetta il giro successivo.
+            Task { @MainActor [weak self] in
+                guard let self, !self.wantsPresented else { return }     // riaperto nel frattempo: non chiudere
+                self.close()
+            }
         }
     }
 
