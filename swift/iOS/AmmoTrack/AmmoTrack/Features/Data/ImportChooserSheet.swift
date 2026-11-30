@@ -25,21 +25,51 @@ struct ImportChooserSheet: View {
     
     @State private var mode: Mode? = nil
     @State private var sheetHeight: CGFloat = 520
-    
+    @State private var chooserHeight: CGFloat = 0
+
+    /// Stessa curva per lo scorrimento delle pagine e per l'altezza del foglio.
+    private let pageAnimation = Animation.smooth(duration: 0.45)
+
     var body: some View {
-        Group {
+        ZStack(alignment: .top) {
             switch mode {
             case nil:
                 chooser
+                    .onPreferenceChange(SheetHeightKey.self) { pageHeight($0, for: nil) }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             case .numbers?:
                 withBack(ImportSheet())
+                    .onPreferenceChange(SheetHeightKey.self) { pageHeight($0, for: .numbers) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             case .ammotrack?:
                 withBack(AmmoTrackImportSheet())
+                    .onPreferenceChange(SheetHeightKey.self) { pageHeight($0, for: .ammotrack) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .onPreferenceChange(SheetHeightKey.self) { if $0 > 0 { sheetHeight = $0 } }
         .presentationDetents([.height(sheetHeight)])
+    }
+
+    /// Cambia pagina: le voci nuove scorrono dentro e il foglio cambia altezza con la stessa animazione.
+    private func go(_ new: Mode?) {
+        withAnimation(pageAnimation) {
+            mode = new
+            if new == nil, chooserHeight > 0 { sheetHeight = chooserHeight }
+        }
+    }
+
+    /// Ogni pagina comunica la propria altezza; solo quella visibile comanda il foglio.
+    private func pageHeight(_ h: CGFloat, for page: Mode?) {
+        guard h > 0 else { return }
+        let firstMeasure = (page == nil && chooserHeight == 0)
+        if page == nil { chooserHeight = h }
+        guard page == mode else { return }
+        if firstMeasure {
+            sheetHeight = h                                  // apertura del foglio: nessuna animazione extra
+        } else {
+            withAnimation(pageAnimation) { sheetHeight = h }
+        }
     }
     
     // MARK: Scelta
@@ -66,7 +96,7 @@ struct ImportChooserSheet: View {
                         rows: [["1 Apr 16", "0", "0", "", "200", "", "", "200"],
                                ["17 Apr 16", "0", "200", "", "", "", "100", "100"],
                                ["18 Apr 16", "0", "100", "100", "", "", "", "200"]]
-                    ) { mode = .numbers }
+                    ) { go(.numbers) }
                     
                     ImportOptionCard(
                         title: "Importa CSV di AmmoTrack",
@@ -74,7 +104,7 @@ struct ImportChooserSheet: View {
                         headers: ["data", "ora", "calibro", "tipo", "provenienza", "variazione", "arma", "matricola", "…"],
                         rows: [["2026-03-02", "", "9×21", "Ricarica", "ricaricate", "200", "", "", "…"],
                                ["2026-03-14", "18:42:10", "9×21", "Sparo", "ricaricate", "-50", "Glock 34", "0123", "…"]]
-                    ) { mode = .ammotrack }
+                    ) { go(.ammotrack) }
                     
                 }
                 .padding(.horizontal, 16)
@@ -107,7 +137,7 @@ struct ImportChooserSheet: View {
     private func withBack<V: View>(_ inner: V) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                mode = nil
+                go(nil)
             } label: {
                 Label("Indietro", systemImage: "chevron.left")
             }
