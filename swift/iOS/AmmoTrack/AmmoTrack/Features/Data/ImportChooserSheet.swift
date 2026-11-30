@@ -37,7 +37,9 @@ struct ImportChooserSheet: View {
                 withBack(AmmoTrackImportSheet())
             }
         }
-        .presentationDetents(mode == nil ? [.height(sheetHeight)] : [.large])
+        .ignoresSafeArea(.container, edges: .bottom)
+        .onPreferenceChange(SheetHeightKey.self) { if $0 > 0 { sheetHeight = $0 } }
+        .presentationDetents([.height(sheetHeight)])
     }
     
     // MARK: Scelta
@@ -99,8 +101,6 @@ struct ImportChooserSheet: View {
             .padding(.bottom, 20)
             .reportHeight()
         }
-        .ignoresSafeArea(.container, edges: .bottom)
-        .onPreferenceChange(SheetHeightKey.self) { sheetHeight = $0 }
     }
     
     /// La schermata scelta, con "Indietro" sopra.
@@ -116,6 +116,7 @@ struct ImportChooserSheet: View {
             .foregroundStyle(Palette.muted)
             .padding(.leading, 22)
             .padding(.top, 16)
+            .reportHeight()
             inner
         }
     }

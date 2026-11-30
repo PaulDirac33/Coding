@@ -40,13 +40,6 @@ struct ImportSheet: View {
         .frame(width: 260)
     }
 
-    private var fileButton: some View {
-        Button(fileName.isEmpty ? "Scegli il file CSV…" : "Cambia file…") {
-            choosing = true
-        }
-        .glassButton()
-    }
-
     @ViewBuilder
     private var fileLabel: some View {
         if !fileName.isEmpty {
@@ -64,52 +57,54 @@ struct ImportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 0) {
             Text("Importa dal foglio Numbers")
                 .font(.headline)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+                .reportHeight()
 
-            Text("In Numbers: File ▸ Esporta ▸ CSV, un file per calibro. Qui scegli il calibro del foglio e il file: l'app ricostruisce i movimenti e controlla che i saldi tornino con la colonna TOTALE.")
-                .font(.callout)
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("In Numbers: File ▸ Esporta ▸ CSV, un file per calibro. Qui scegli il calibro del foglio e il file: l'app ricostruisce i movimenti e controlla che i saldi tornino con la colonna TOTALE.")
+                        .font(.callout)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            // iPhone: il calibro e il pulsante del file vanno su due righe se non c'è posto.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    caliberPicker
-                    fileButton
-                    fileLabel
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    caliberPicker
-                    HStack(spacing: 12) {
-                        fileButton
-                        fileLabel
+                    // iPhone: il calibro e il nome del file vanno su due righe se non c'è posto.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            caliberPicker
+                            fileLabel
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            caliberPicker
+                            fileLabel
+                        }
                     }
+
+                    if let r = report {
+                        reportView(r)
+                    }
+
+                    ErrorLine(text: error)
                 }
+                .padding(.horizontal, 16)
+                .reportHeight()
             }
+            .scrollBounceBehavior(.basedOnSize)
 
-            if let r = report {
-                reportView(r)
-            }
-
-            ErrorLine(text: error)
-
-            HStack {
-                Spacer()
-                Button("Annulla") { dismiss() }
+            SheetButtonBar {
+                SheetPill(fileName.isEmpty ? "Scegli file…" : "Cambia file…",
+                          tint: Color.white, textColor: Palette.militaryGreen) { choosing = true }
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button(importTitle) { runImport() }
+                SheetPill(importTitle,
+                          tint: (report?.isConsistent ?? true) ? Palette.militaryGreen : Palette.warning) { runImport() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
-                    .tint((report?.isConsistent ?? true) ? nil : Palette.warning)
                     .disabled(!canImport)
             }
         }
-        .padding(22)
-        .frame(maxWidth: .infinity)
-        .scrollsOnTouch()
         .onAppear {
             if caliberID.isEmpty { caliberID = store.config.calibers.first?.id ?? "" }
         }
@@ -124,11 +119,9 @@ struct ImportSheet: View {
             }
         }
     }
-
     private var importTitle: String {
         guard let r = report, canImport else { return "Importa" }
-        let n = r.movements.count
-        return r.isConsistent ? "Importa \(n) movimenti" : "Importa comunque \(n) movimenti"
+        return r.isConsistent ? "Importa" : "Importa comunque"
     }
 
     // MARK: Risultato del controllo
