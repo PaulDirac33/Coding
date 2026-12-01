@@ -185,6 +185,8 @@ nonisolated struct Weapon: Identifiable, Codable, Hashable, Sendable {
     var imageFile: String?
     /// File PNG (con trasparenza) del logo della casa, dentro "Immagini" (nil = nessun logo).
     var logoFile: String?
+    /// Nome del PDF della denuncia dentro la cartella "Denunce" (nil = nessuna denuncia).
+    var denunciaFile: String?
     /// Un'arma archiviata sparisce dal selettore ma conserva lo storico.
     var isArchived: Bool
 
@@ -196,6 +198,7 @@ nonisolated struct Weapon: Identifiable, Codable, Hashable, Sendable {
          notes: String = "",
          imageFile: String? = nil,
          logoFile: String? = nil,
+         denunciaFile: String? = nil,
          isArchived: Bool = false) {
         self.id = id
         self.name = name
@@ -205,10 +208,11 @@ nonisolated struct Weapon: Identifiable, Codable, Hashable, Sendable {
         self.notes = notes
         self.imageFile = imageFile
         self.logoFile = logoFile
+        self.denunciaFile = denunciaFile
         self.isArchived = isArchived
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, caliberID, qualification, serial, notes, imageFile, logoFile, isArchived }
+    enum CodingKeys: String, CodingKey { case id, name, caliberID, qualification, serial, notes, imageFile, logoFile, denunciaFile, isArchived }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -220,6 +224,7 @@ nonisolated struct Weapon: Identifiable, Codable, Hashable, Sendable {
         self.notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         self.imageFile = try c.decodeIfPresent(String.self, forKey: .imageFile)
         self.logoFile = try c.decodeIfPresent(String.self, forKey: .logoFile)
+        self.denunciaFile = try c.decodeIfPresent(String.self, forKey: .denunciaFile)
         self.isArchived = try c.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
     }
 }

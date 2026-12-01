@@ -8,6 +8,8 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import PDFKit
+import UIKit
 
 struct WeaponEditor: View {
     @EnvironmentObject var store: DataStore
@@ -30,6 +32,9 @@ struct WeaponEditor: View {
     @State private var choosingImage = false
     @State private var error: String? = nil
     @State private var confirmDelete = false
+    @State private var newDenuncia: Data? = nil      // PDF scelto: si copia nella cartella Denunce al Salva
+    @State private var pickingDenuncia = false       // il selettore di file è unico: questo dice se sceglie la denuncia
+    @State private var showingDenuncia = false
     @State private var sheetHeight: CGFloat = 640
 
     init(original: Weapon?, onClose: @escaping () -> Void) {
@@ -56,6 +61,9 @@ struct WeaponEditor: View {
         if newLogo != nil { return true }
         if removeLogo { return false }
         return original?.logoFile != nil
+    }
+    private var hasDenuncia: Bool {
+        newDenuncia != nil || original?.denunciaFile != nil
     }
 
     var body: some View {
@@ -106,7 +114,12 @@ struct WeaponEditor: View {
         .onAppear {
             if caliberID.isEmpty { caliberID = store.config.calibers.first?.id ?? "" }
         }
-        .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
+        .fileImporter(isPresented: $choosingImage,
+                      allowedContentTypes: pickingDenuncia ? [UTType.pdf] : [UTType.image]) { result in
+            if pickingDenuncia {
+                importDenuncia(result)
+                return
+            }
             switch result {
             case .success(let url):
                 if pickingLogo {
@@ -172,6 +185,7 @@ struct WeaponEditor: View {
                          hasImage ? "Rimuovi foto" : nil,
                          choose: {
                              pickingLogo = false
+                             pickingDenuncia = false
                              choosingImage = true
                          },
                          remove: {
@@ -196,6 +210,7 @@ struct WeaponEditor: View {
                          hasLogo ? "Rimuovi logo" : nil,
                          choose: {
                              pickingLogo = true
+                             pickingDenuncia = false
                              choosingImage = true
                          },
                          remove: {
@@ -248,6 +263,25 @@ struct WeaponEditor: View {
             }
             separator
             fieldRow {
+                LabeledContent("Denuncia") {
+                    SheetPill(hasDenuncia ? "Mostra" : "Aggiungi",
+                              tint: Color.white, textColor: Palette.militaryGreen) {
+                        if hasDenuncia {
+                            showDenuncia()
+                        } else {
+                            pickingDenuncia = true
+                            choosingImage = true
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showingDenuncia) {
+                DenunciaPreview(pendingData: newDenuncia,
+                                savedURL: store.denunciaURL(for: original),
+                                onClose: { showingDenuncia = false })
+            }
+            separator
+            fieldRow {
                 TextField("Note", text: $notes, axis: .vertical)
                     .lineLimit(1...3)
                     .padding(.vertical, 12)
@@ -283,6 +317,31 @@ struct WeaponEditor: View {
         .focusEffectDisabled()
         .frame(maxWidth: .infinity)
     }
+    // MARK: Denuncia
+
+    private func importDenuncia(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), DenunciaPreview.isValidPDF(data) else {
+                error = "Non riesco a leggere quel PDF."
+                return
+            }
+            newDenuncia = data
+            error = nil
+        case .failure(let failure):
+            error = failure.localizedDescription
+        }
+    }
+
+    private func showDenuncia() {
+        if newDenuncia == nil, store.denunciaURL(for: original) == nil {
+            error = "Il PDF della denuncia non è nella cartella Denunce."
+            return
+        }
+        showingDenuncia = true
+    }
 
     // MARK: Azioni
 
@@ -304,7 +363,8 @@ struct WeaponEditor: View {
         w.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let failure = store.saveWeapon(w, newImage: newImage, removeImage: removeImage,
-                                          newLogo: newLogo, removeLogo: removeLogo) {
+                                          newLogo: newLogo, removeLogo: removeLogo,
+                                          newDenuncia: newDenuncia) {
             error = failure
         } else {
             dismiss()
@@ -325,5 +385,86 @@ struct WeaponEditor: View {
         } else {
             dismiss()
         }
+    }
+}
+
+// MARK: - Anteprima della denuncia
+
+/// Il PDF a tutto foglio e sotto due tasti di vetro centrati. «Mostra file» apre l'app File sul PDF
+/// copiato nella cartella Denunce (non sull'originale); «Chiudi» chiude l'anteprima.
+struct DenunciaPreview: View {
+    let pendingData: Data?          // PDF appena scelto, non ancora salvato
+    let savedURL: URL?              // PDF già copiato nella cartella Denunce
+    let onClose: () -> Void
+
+    @State private var document: PDFDocument?
+
+    init(pendingData: Data?, savedURL: URL?, onClose: @escaping () -> Void) {
+        self.pendingData = pendingData
+        self.savedURL = savedURL
+        self.onClose = onClose
+        if let pendingData {
+            _document = State(initialValue: PDFDocument(data: pendingData))
+        } else if let savedURL {
+            _document = State(initialValue: PDFDocument(url: savedURL))
+        } else {
+            _document = State(initialValue: nil)
+        }
+    }
+
+    static func isValidPDF(_ data: Data) -> Bool {
+        PDFDocument(data: data) != nil
+    }
+
+    /// «Mostra file» serve solo quando il PDF è già nella cartella Denunce.
+    private var revealURL: URL? { pendingData == nil ? savedURL : nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let document {
+                PDFKitView(document: document)
+            } else {
+                ContentUnavailableView("PDF non leggibile", systemImage: "doc.questionmark")
+                    .frame(maxHeight: .infinity)
+            }
+
+            SheetButtonBar {
+                SheetPill("Mostra file", tint: Palette.militaryGreen) {
+                    if let revealURL { FilesApp.reveal(revealURL) }
+                }
+                .disabled(revealURL == nil)
+                SheetPill("Chiudi", tint: Color.black, textColor: Color.white) { onClose() }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+}
+
+private struct PDFKitView: UIViewRepresentable {
+    let document: PDFDocument
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.backgroundColor = .clear
+        view.document = document
+        return view
+    }
+
+    func updateUIView(_ view: PDFView, context: Context) {
+        if view.document !== document { view.document = document }
+    }
+}
+
+/// Apre l'app File sul file indicato.
+enum FilesApp {
+    @MainActor
+    static func reveal(_ url: URL) {
+        let link = url.absoluteString.replacingOccurrences(of: "file://", with: "shareddocuments://")
+        guard let target = URL(string: link) else { return }
+        UIApplication.shared.open(target)
     }
 }

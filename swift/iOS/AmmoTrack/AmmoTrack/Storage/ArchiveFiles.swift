@@ -48,17 +48,19 @@ nonisolated struct ArchiveFiles: Sendable {
     static let movementsName = "movimenti.csv"
     static let configName = "armi.json"
     static let imagesFolder = "Immagini"
+    static let denunceFolder = "Denunce"
     static let backupFolder = "Backup"
 
     var movementsURL: URL { folder.appendingPathComponent(ArchiveFiles.movementsName) }
     var configURL: URL { folder.appendingPathComponent(ArchiveFiles.configName) }
     var imagesURL: URL { folder.appendingPathComponent(ArchiveFiles.imagesFolder, isDirectory: true) }
+    var denunceURL: URL { folder.appendingPathComponent(ArchiveFiles.denunceFolder, isDirectory: true) }
     var backupURL: URL { folder.appendingPathComponent(ArchiveFiles.backupFolder, isDirectory: true) }
 
     /// Crea la cartella e le sottocartelle se mancano.
     func prepare() throws {
         let fm = FileManager.default
-        for url in [folder, imagesURL, backupURL] where !fm.fileExists(atPath: url.path) {
+        for url in [folder, imagesURL, denunceURL, backupURL] where !fm.fileExists(atPath: url.path) {
             try fm.createDirectory(at: url, withIntermediateDirectories: true)
         }
     }
@@ -141,6 +143,15 @@ nonisolated struct ArchiveFiles: Sendable {
 
     func deleteImage(name: String) {
         try? FileManager.default.removeItem(at: imagesURL.appendingPathComponent(name))
+    }
+    
+    func writeDenuncia(_ data: Data, name: String) throws {
+        try FileManager.default.createDirectory(at: denunceURL, withIntermediateDirectories: true)
+        try data.write(to: denunceURL.appendingPathComponent(name), options: .atomic)
+    }
+
+    func deleteDenuncia(name: String) {
+        try? FileManager.default.removeItem(at: denunceURL.appendingPathComponent(name))
     }
 
     // MARK: Copie di sicurezza
