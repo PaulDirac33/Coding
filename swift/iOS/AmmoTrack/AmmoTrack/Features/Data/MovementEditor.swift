@@ -27,6 +27,7 @@ struct MovementEditor: View {
     @State private var note: String
     @State private var error: String? = nil
     @State private var confirmDelete = false
+    @State private var sheetHeight: CGFloat = 520
 
     init(original: Movement?, onClose: @escaping () -> Void) {
         self.original = original
@@ -55,71 +56,47 @@ struct MovementEditor: View {
         VStack(spacing: 0) {
             Text(original == nil ? "Nuovo movimento" : "Modifica movimento")
                 .font(.headline)
-                .padding(.top, 18)
+                .padding(.top, 22)
+                .padding(.bottom, 14)
+                .reportHeight()
 
-            Form {
-                Picker("Tipo", selection: $kind) {
-                    ForEach(MovementKind.allCases) { k in
-                        Text(k.label).tag(k)
-                    }
-                }
-
-                Picker("Calibro", selection: $caliberID) {
-                    ForEach(store.config.calibers) { c in
-                        Text(c.name).tag(c.id)
-                    }
-                }
-
-                if allowsReload {
-                    Picker("Provenienza", selection: $provenance) {
-                        ForEach(Provenance.allCases) { p in
-                            Text(p.label).tag(p)
-                        }
-                    }
-                }
-
-                DatePicker("Data", selection: $day, displayedComponents: .date)
-
-                Toggle("Specifica l'ora", isOn: $hasTime)
-                if hasTime {
-                    DatePicker("Ora", selection: $time, displayedComponents: .hourAndMinute)
-                }
-
-                TextField(kind == .adjustment ? "Quantità (+ o −)" : "Quantità", text: $quantityText)
-                    .numericKeyboard(signed: kind == .adjustment)
-
-                if kind == .shot {
-                    Picker("Arma", selection: $weaponID) {
-                        Text("Nessuna").tag("")
-                        ForEach(weaponsForCaliber) { w in
-                            Text(w.name).tag(w.id)
-                        }
-                    }
-                }
-
-                TextField("Nota", text: $note)
+            ScrollView {
+                fields
+                    .padding(.horizontal, 16)
+                    .reportHeight()
             }
-            .formStyle(.grouped)
+            .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
 
-            ErrorLine(text: error)
-                .padding(.horizontal, 20)
-
-            HStack {
-                if original != nil {
-                    Button("Elimina…", role: .destructive) { confirmDelete = true }
-                        .glassButton()
-                }
-                Spacer()
-                Button("Annulla") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button("Salva") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
+            if error != nil {
+                ErrorLine(text: error)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .reportHeight()
             }
-            .padding(20)
+
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    if original != nil {
+                        editorPill("Elimina", tint: Color.white, textColor: Palette.militaryGreen, role: .destructive) {
+                            confirmDelete = true
+                        }
+                    }
+                    editorPill("Annulla") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    editorPill("Salva", tint: Palette.militaryGreen) { save() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .focusEffectDisabled()
+            .frame(maxWidth: .infinity)                  // i pulsanti restano centrati
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+            .reportHeight()
         }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .onPreferenceChange(SheetHeightKey.self) { sheetHeight = $0 }
+        .presentationDetents([.height(sheetHeight)])     // foglio alto quanto serve, con il vetro di sistema
         .onAppear {
             if caliberID.isEmpty { caliberID = store.config.calibers.first?.id ?? "" }
         }
@@ -136,7 +113,113 @@ struct MovementEditor: View {
             Text("Resta una copia di sicurezza del registro in Backup/.")
         }
     }
+    // MARK: Campi
 
+    private var fields: some View {
+        VStack(spacing: 0) {
+            Group {
+                fieldRow {
+                    LabeledContent("Tipo") {
+                        Picker("Tipo", selection: $kind) {
+                            ForEach(MovementKind.allCases) { k in
+                                Text(k.label).tag(k)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                }
+                separator
+                fieldRow {
+                    LabeledContent("Calibro") {
+                        Picker("Calibro", selection: $caliberID) {
+                            ForEach(store.config.calibers) { c in
+                                Text(c.name).tag(c.id)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                }
+                if allowsReload {
+                    separator
+                    fieldRow {
+                        LabeledContent("Provenienza") {
+                            Picker("Provenienza", selection: $provenance) {
+                                ForEach(Provenance.allCases) { p in
+                                    Text(p.label).tag(p)
+                                }
+                            }
+                            .labelsHidden()
+                        }
+                    }
+                }
+            }
+            Group {
+                separator
+                fieldRow { DatePicker("Data", selection: $day, displayedComponents: .date) }
+                separator
+                fieldRow { Toggle("Specifica l'ora", isOn: $hasTime) }
+                if hasTime {
+                    separator
+                    fieldRow { DatePicker("Ora", selection: $time, displayedComponents: .hourAndMinute) }
+                }
+            }
+            Group {
+                separator
+                fieldRow {
+                    LabeledContent(kind == .adjustment ? "Quantità (+ o −)" : "Quantità") {
+                        TextField("0", text: $quantityText)
+                            .multilineTextAlignment(.trailing)
+                            .numericKeyboard(signed: kind == .adjustment)
+                    }
+                }
+                if kind == .shot {
+                    separator
+                    fieldRow {
+                        LabeledContent("Arma") {
+                            Picker("Arma", selection: $weaponID) {
+                                Text("Nessuna").tag("")
+                                ForEach(weaponsForCaliber) { w in
+                                    Text(w.name).tag(w.id)
+                                }
+                            }
+                            .labelsHidden()
+                        }
+                    }
+                }
+                separator
+                fieldRow { TextField("Nota", text: $note) }
+            }
+        }
+        .background(Color.white.opacity(0.07), in: .rect(cornerRadius: 20))
+    }
+
+    private func fieldRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 16)
+            .frame(minHeight: 46)
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(Palette.line)
+            .frame(height: 1)
+            .padding(.leading, 16)
+    }
+    /// Pillola di vetro come i tasti del calendario (stessa misura, stesso carattere).
+    private func editorPill(_ title: String, tint: Color? = nil, textColor: Color = Color.white,
+                            role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(textColor)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(),
+                     in: Capsule())
+    }
     // MARK: Azioni
 
     private func save() {
@@ -198,6 +281,23 @@ struct MovementEditor: View {
             error = failure
         } else {
             dismiss()
+        }
+    }
+}
+// MARK: - Altezza del foglio
+
+/// Ogni parte del foglio comunica la propria altezza e le altezze si sommano: è l'altezza del foglio.
+nonisolated struct SheetHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
+}
+
+extension View {
+    func reportHeight() -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear.preference(key: SheetHeightKey.self, value: geo.size.height)
+            }
         }
     }
 }

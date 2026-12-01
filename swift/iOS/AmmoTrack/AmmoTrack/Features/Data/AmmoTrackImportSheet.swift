@@ -30,56 +30,50 @@ struct AmmoTrackImportSheet: View {
         return r.fatalError == nil && !r.movements.isEmpty
     }
 
-    private var importTitle: String {
-        guard let r = report, canImport else { return "Importa" }
-        return "Importa \(numText(r.movements.count)) movimenti"
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 0) {
             Text("Importa un CSV di AmmoTrack")
                 .font(.headline)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+                .reportHeight()
 
-            Text("Scegli un file esportato da AmmoTrack (pagina Dati ▸ Esporta). Si importano anche ora e arma; le armi e i calibri che non esistono ancora vengono registrati, i movimenti già presenti non si duplicano. I saldi del file si ignorano: si ricalcolano dai movimenti.")
-                .font(.callout)
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 12) {
-                Button(fileName.isEmpty ? "Scegli il file CSV…" : "Cambia file…") {
-                    choosing = true
-                }
-                .glassButton()
-
-                if !fileName.isEmpty {
-                    Text(fileName)
-                        .font(.caption)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(Self.introText)
+                        .font(.callout)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !fileName.isEmpty {
+                        Text(fileName)
+                            .font(.caption)
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    if let r = report {
+                        reportView(r)
+                    }
+
+                    ErrorLine(text: error)
                 }
+                .padding(.horizontal, 16)
+                .reportHeight()
             }
+            .scrollBounceBehavior(.basedOnSize)
 
-            if let r = report {
-                reportView(r)
-            }
-
-            ErrorLine(text: error)
-
-            HStack {
-                Spacer()
-                Button("Annulla") { dismiss() }
+            SheetButtonBar {
+                SheetPill(fileName.isEmpty ? "Scegli file…" : "Cambia file…",
+                          tint: Color.white, textColor: Palette.militaryGreen) { choosing = true }
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button(importTitle) { runImport() }
+                SheetPill("Importa", tint: Palette.militaryGreen) { runImport() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
                     .disabled(!canImport)
             }
         }
-        .padding(22)
-        .frame(maxWidth: .infinity)
-        .scrollsOnTouch()
         .fileImporter(isPresented: $choosing,
                       allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
             switch result {
@@ -90,7 +84,6 @@ struct AmmoTrackImportSheet: View {
             }
         }
     }
-
     // MARK: Risultato
 
     @ViewBuilder
@@ -238,4 +231,7 @@ struct AmmoTrackImportSheet: View {
             dismiss()
         }
     }
+    /// Testo della pagina: lo riusa anche il foglio Numbers come misura di altezza.
+    static let introText = "Scegli un file esportato da AmmoTrack (pagina Dati ▸ Esporta). Si importano anche ora e arma; le armi e i calibri che non esistono ancora vengono registrati, i movimenti già presenti non si duplicano. I saldi del file si ignorano: si ricalcolano dai movimenti."
 }
+

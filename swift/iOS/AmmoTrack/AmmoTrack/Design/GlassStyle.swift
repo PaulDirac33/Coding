@@ -61,6 +61,62 @@ struct ProvenanceTintedCircle: ViewModifier, Animatable {
         content.glassTintedCircle(Palette.provenanceTint(t))
     }
 }
+// MARK: - Tasti dei fogli
+
+/// Pillola di vetro dei fogli, la stessa del foglio di modifica movimento.
+/// `tint`: colore del vetro (nil = vetro scuro di sistema); `textColor`: colore della scritta.
+struct SheetPill: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let title: String
+    let tint: Color?
+    let textColor: Color
+    let action: () -> Void
+
+    init(_ title: String, tint: Color? = nil, textColor: Color = Color.white, action: @escaping () -> Void) {
+        self.title = title
+        self.tint = tint
+        self.textColor = textColor
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(textColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(),
+                     in: Capsule())
+        .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// Riga di tasti in fondo a un foglio: vetro che si fonde al tocco, centrata, con la sua altezza comunicata al foglio.
+struct SheetButtonBar<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) { content }
+        }
+        .focusEffectDisabled()
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+        .padding(.bottom, 20)
+        .reportHeight()
+    }
+}
 
 extension View {
     /// Tasto tondo di vetro con la tinta fra ricaricate (0) e comprate (1), animabile.

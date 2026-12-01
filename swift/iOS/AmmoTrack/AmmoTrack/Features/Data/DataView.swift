@@ -30,12 +30,32 @@ struct DataView: View {
         var symbol: String { self == .registry ? "tablecells" : "chart.bar.xaxis.ascending" }
         var title: String { self == .registry ? "Registro" : "Grafici" }
     }
+    /// Filtri del menù oltre a quello per arma.
+    enum EntryFilter {
+        case shots, reloaded, bought
+
+        var title: String {
+            switch self {
+            case .shots: return "Solo spari"
+            case .reloaded: return "Solo ricariche"
+            case .bought: return "Solo acquisti"
+            }
+        }
+
+        func matches(_ m: Movement) -> Bool {
+            switch self {
+            case .shots: return m.kind == .shot
+            case .reloaded: return m.kind == .added && m.provenance == .reloaded
+            case .bought: return m.kind == .added && m.provenance == .bought
+            }
+        }
+    }
 
     @State var mode: Mode = .registry
     @State var caliberFilter: CaliberFilter = .all
     @State var period: Period = .all
     @State var weaponFilter: String? = nil
-    @State var entryFilter: Provenance? = nil     // nil = nessuno · .reloaded = solo ricariche · .bought = solo acquisti
+    @State var entryFilter: EntryFilter? = nil     // nil = nessuno · .shots = solo spari · .reloaded = solo ricariche · .bought = solo acquisti
     @State var editing: EditorTarget? = nil
     @State var showImport = false
     @State var exporting = false
@@ -63,7 +83,7 @@ struct DataView: View {
     }
 
     var weaponFilterName: String {
-        if let p = entryFilter { return p == .reloaded ? "Solo ricariche" : "Solo acquisti" }
+        if let p = entryFilter { return p.title }
         guard let id = weaponFilter else { return "Filtro non attivo" }
         return store.config.weapon(id)?.name ?? "Arma eliminata"
     }
@@ -78,7 +98,7 @@ struct DataView: View {
         let selected = store.ledger.rows.filter { r in
             if let cid, r.movement.caliberID != cid { return false }
             if let w = weaponFilter, r.movement.weaponID != w { return false }
-            if let p = entryFilter, !(r.movement.kind == .added && r.movement.provenance == p) { return false }
+            if let p = entryFilter, !p.matches(r.movement) { return false }
             if let since, r.movement.date < since { return false }
             return true
         }
@@ -88,15 +108,16 @@ struct DataView: View {
     // MARK: Corpo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ErrorLine(text: actionError)
-            content
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .safeAreaInset(edge: .bottom, spacing: 10) {
-            bottomControls
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                ErrorLine(text: actionError)
+                content
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            bottomControls          // sotto la lista, non più sovrapposti: la lista non può prendersi i loro tocchi
         }
         .sheet(item: $editing) { target in
             MovementEditor(original: target.movement, onClose: { editing = nil })
@@ -117,40 +138,42 @@ struct DataView: View {
 
     // MARK: Controlli in basso
 
-    /// Registro / Grafici (selettore di sistema).
+    /// Registro / Grafici
     var modeSelector: some View {
-        Picker("Vista", selection: $mode) {
-            ForEach(Mode.allCases) { m in
-                Image(systemName: m.symbol)
-                    .tag(m)
-                    .accessibilityLabel(m.title)
-            }
-        }
-        .pickerStyle(.segmented)
+        GlassSegmented(selection: $mode,
+                       items: Array(Mode.allCases),
+                       title: { $0.title },
+                       symbol: { $0.symbol })
     }
 
     /// Tutti · 9×21 · 22 LR …
     var caliberSelector: some View {
-        Picker("Calibro", selection: $caliberFilter) {
-            ForEach(caliberOptions, id: \.self) { f in
-                Text(filterTitle(f)).tag(f)
-            }
-        }
-        .pickerStyle(.segmented)
+        GlassSegmented(selection: $caliberFilter,
+                       items: caliberOptions,
+                       title: { filterTitle($0) })
     }
 
     /// 3 mesi · 6 mesi · 1 anno · Tutto
     var periodSelector: some View {
-        Picker("Periodo", selection: $period) {
-            ForEach(Period.allCases) { p in
-                Text(p.rawValue).tag(p)
-            }
-        }
-        .pickerStyle(.segmented)
+        GlassSegmented(selection: $period,
+                       items: Array(Period.allCases),
+                       title: { $0.rawValue })
     }
 
     var bottomControls: some View {
         VStack(spacing: 8) {
+            // 1ª riga: filtro armi e contatore/menù azioni, entrambi centrati.
+            // Resta sempre nella vista: nei Grafici si richiude e si nasconde, ma non viene tolta e rimessa.
+            HStack(spacing: 10) {
+                weaponMenu
+                    .id(weaponFilterName)        // NUOVO: a ogni nome diverso il tasto nasce già della larghezza giusta
+                    .transition(.opacity)        // NUOVO: dissolvenza tra il tasto vecchio e quello nuovo
+                actionsMenu
+            }
+            .frame(height: mode == .registry ? 40 : 0)
+            .opacity(mode == .registry ? 1 : 0)
+            .allowsHitTesting(mode == .registry)
+            .accessibilityHidden(mode != .registry)
             ViewThatFits(in: .horizontal) {
                 // iPad: i tre selettori su una riga.
                 HStack(spacing: 12) {
@@ -173,18 +196,9 @@ struct DataView: View {
                     periodSelector
                 }
             }
-
-            if mode == .registry {
-                HStack(spacing: 10) {
-                    weaponMenu
-                    Spacer(minLength: 0)
-                    actionsMenu
-                }
-            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
-        .animation(.easeOut(duration: 0.2), value: mode)
     }
 
     /// Filtro per arma (solo nel registro): menù di sistema, che si apre verso l'alto.
@@ -195,6 +209,10 @@ struct DataView: View {
                 entryFilter = nil
             }
             Divider()
+            filterItem("Solo spari", selected: entryFilter == .shots) {      // ← NUOVA (3 righe + chiusura)
+                            weaponFilter = nil
+                            entryFilter = .shots
+                        }
             filterItem("Solo ricariche", selected: entryFilter == .reloaded) {
                 weaponFilter = nil
                 entryFilter = .reloaded
@@ -216,9 +234,12 @@ struct DataView: View {
             Text(weaponFilterName)
                 .font(.system(size: 14, weight: isFilterActive ? .semibold : .medium))
                 .foregroundStyle(isFilterActive ? Color.white : Color.white.opacity(0.75))
+                .contentTransition(.opacity)                                        // ← AGGIUNGI
                 .lineLimit(1)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 14)
+                .frame(width: 190, height: 40)
+                .animation(.easeInOut(duration: 0.35), value: weaponFilterName)    // ← AGGIUNGI
                 .glassCapsule()
                 .contentShape(Capsule())
         }
@@ -227,7 +248,11 @@ struct DataView: View {
     }
 
     private func filterItem(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            // Aspetto che il menù finisca di chiudersi: finché si chiude il tasto mostra ancora il testo vecchio,
+            // quindi la dissolvenza non si vedrebbe, e la lista si ricostruirebbe nello stesso istante (scatti).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { action() }
+        } label: {
             if selected {
                 Label(title, systemImage: "checkmark")
             } else {
@@ -258,8 +283,12 @@ struct DataView: View {
             Text("#\(numText(filteredRows.count))")
                 .font(.system(size: 13, weight: .bold).monospacedDigit())
                 .foregroundStyle(Color.white)
-                .padding(.horizontal, 14)
-                .frame(minWidth: 44, minHeight: 40)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 10)
+                .frame(width: 72, height: 40)
                 .glassCapsule()
                 .contentShape(Capsule())
         }
@@ -274,8 +303,8 @@ struct DataView: View {
         ZStack {
             if mode == .registry {
                 RegistryView(rows: filteredRows,
+                             allRows: Array(store.ledger.rows.reversed()),
                              onEdit: { editing = EditorTarget(movement: $0) },
-                             onDelete: { delete($0) },
                              onImport: { showImport = true },
                              selection: $selection)
                     .transition(.opacity)
@@ -285,19 +314,9 @@ struct DataView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeOut(duration: 0.2), value: mode)
     }
 
     // MARK: Azioni
-
-    func delete(_ m: Movement) {
-        if let error = store.delete(ids: [m.id]) {
-            actionError = error
-        } else {
-            actionError = nil
-        }
-    }
-
     /// Esporta in CSV (in ordine cronologico, con i saldi) esattamente quello che si vede.
     func exportCurrent() {
         let chronological = Array(filteredRows.reversed())
