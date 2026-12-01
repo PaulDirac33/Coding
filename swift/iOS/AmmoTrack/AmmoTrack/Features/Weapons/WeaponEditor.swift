@@ -70,9 +70,16 @@ struct WeaponEditor: View {
                 fields
                     .padding(.horizontal, 16)
                     .reportHeight()
+                    // A riposo il primo e l'ultimo blocco stanno fuori dalla sfumatura.
+                    .padding(.top, edgeFade)
+                    .padding(.bottom, edgeFade)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .mask { edgeFadeMask }
+            // L'area che scorre si allarga di edgeFade sopra e sotto, così a riposo il layout non cambia.
+            .padding(.top, -edgeFade)
+            .padding(.bottom, -edgeFade)
 
             if error != nil {
                 ErrorLine(text: error)
@@ -131,6 +138,19 @@ struct WeaponEditor: View {
         }
     }
     // MARK: Campi
+    /// Altezza della sfumatura ai bordi alto e basso (la stessa delle pagine Armi e Dati).
+    private let edgeFade: CGFloat = 16
+
+    /// Opaca al centro, trasparente ai due bordi.
+    private var edgeFadeMask: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [Color.clear, Color.black], startPoint: .top, endPoint: .bottom)
+                .frame(height: edgeFade)
+            Rectangle().fill(Color.black)
+            LinearGradient(colors: [Color.black, Color.clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: edgeFade)
+        }
+    }
 
     private var fields: some View {
         VStack(spacing: 14) {
@@ -192,6 +212,7 @@ struct WeaponEditor: View {
             fieldRow {
                 LabeledContent("Calibro") {
                     Picker("Calibro", selection: $caliberID) {
+                        if caliberID.isEmpty { Text("—").tag("") }
                         ForEach(store.config.calibers) { c in
                             Text(c.name).tag(c.id)
                         }

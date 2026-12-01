@@ -132,6 +132,7 @@ struct MovementEditor: View {
                 fieldRow {
                     LabeledContent("Calibro") {
                         Picker("Calibro", selection: $caliberID) {
+                            if caliberID.isEmpty { Text("—").tag("") }
                             ForEach(store.config.calibers) { c in
                                 Text(c.name).tag(c.id)
                             }
