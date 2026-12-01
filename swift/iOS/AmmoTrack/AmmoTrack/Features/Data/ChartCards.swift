@@ -542,13 +542,10 @@ struct HistogramCard: View {
             Text("Ampiezza")
                 .font(.caption)
                 .foregroundStyle(Palette.muted)
-            Picker("Ampiezza", selection: $binSize) {
-                ForEach(HistogramCard.binSizes, id: \.self) { n in
-                    Text("\(n)").tag(n)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 200)
+            GlassSegmented(selection: $binSize,
+                           items: HistogramCard.binSizes,
+                           title: { "\($0)" })
+                .frame(width: 200)
         }
     }
 

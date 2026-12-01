@@ -249,6 +249,31 @@ private struct GlassSegments: UIViewRepresentable {
         private var jumped = false         // il dito si è appoggiato su una voce NON scelta e la bolla è corsa lì
         var touching = false               // ← AGGIUNGI  (c'è un dito sul controllo)
         private var pending: Int? = nil    // ← AGGIUNGI  (scelta arrivata a dito ancora giù)
+        // Nei Grafici il controllo sta dentro una ScrollView, che ritarda e si contende i tocchi: finché il dito è giù
+        // ne fermo il trascinamento, così il controllo riceve il tocco subito, come i selettori fuori dalle ScrollView.
+        private weak var lockedScroll: UIScrollView?
+        private var scrollPanWasEnabled = true
+
+        private func lockScroll(from view: UIView) {
+            guard lockedScroll == nil else { return }
+            var current = view.superview
+            while let v = current {
+                if let scroll = v as? UIScrollView {
+                    lockedScroll = scroll
+                    scrollPanWasEnabled = scroll.panGestureRecognizer.isEnabled
+                    scroll.panGestureRecognizer.isEnabled = false
+                    return
+                }
+                current = v.superview
+            }
+        }
+
+        private func unlockScroll() {
+            lockedScroll?.panGestureRecognizer.isEnabled = scrollPanWasEnabled
+            lockedScroll = nil
+        }
+
+        deinit { unlockScroll() }
 
         init(index: Int,
              onSelect: @escaping (Int) -> Void,
@@ -283,6 +308,7 @@ private struct GlassSegments: UIViewRepresentable {
             switch g.state {
             case .began:
                 touching = true
+                lockScroll(from: control)
                 var index = control.selectedSegmentIndex
                 origin = max(index, 0)
                 jumped = false
@@ -322,6 +348,7 @@ private struct GlassSegments: UIViewRepresentable {
                 jumped = false
                 armed = false
                 touching = false
+                unlockScroll()
             case .cancelled, .failed:
                 // La voce nuova non era stata confermata: la bolla torna dov'era.
                 if jumped, currentIndex == origin {
@@ -334,6 +361,7 @@ private struct GlassSegments: UIViewRepresentable {
                 armed = false
                 touching = false
                 pending = nil
+                unlockScroll()
             default:
                 break
             }
