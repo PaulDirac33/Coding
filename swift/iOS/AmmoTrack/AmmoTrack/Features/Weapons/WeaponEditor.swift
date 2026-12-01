@@ -30,6 +30,7 @@ struct WeaponEditor: View {
     @State private var choosingImage = false
     @State private var error: String? = nil
     @State private var confirmDelete = false
+    @State private var sheetHeight: CGFloat = 640
 
     init(original: Weapon?, onClose: @escaping () -> Void) {
         self.original = original
@@ -61,95 +62,40 @@ struct WeaponEditor: View {
         VStack(spacing: 0) {
             Text(original == nil ? "Nuova arma" : "Modifica arma")
                 .font(.headline)
-                .padding(.top, 18)
+                .padding(.top, 22)
+                .padding(.bottom, 14)
+                .reportHeight()
 
-            Form {
-                Section {
-                    Color.clear
-                        .aspectRatio(16.0 / 10.0, contentMode: .fit)
-                        .overlay {
-                            WeaponImage(weapon: original, data: newImage, removed: removeImage, maxPixel: 700)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    HStack {
-                        Button(hasImage ? "Cambia foto…" : "Scegli foto…") {
-                            pickingLogo = false
-                            choosingImage = true }
-                        if hasImage {
-                            Button("Rimuovi foto") {
-                                newImage = nil
-                                removeImage = true
-                            }
-                        }
-                    }
-                }
-                Section("Logo (compare nel banner di Inserimento)") {
-                    WeaponLogo(weapon: original, data: newLogo, removed: removeLogo)
-                        .frame(height: 90)
-                        .frame(maxWidth: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
-                    HStack {
-                        Button(hasLogo ? "Cambia logo…" : "Scegli logo…") {
-                            pickingLogo = true
-                            choosingImage = true
-                        }
-                        if hasLogo {
-                            Button("Rimuovi logo") {
-                                newLogo = nil
-                                removeLogo = true
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    TextField("Nome (es. Glock 34)", text: $name)
-                    Picker("Calibro", selection: $caliberID) {
-                        ForEach(store.config.calibers) { c in
-                            Text(c.name).tag(c.id)
-                        }
-                    }
-                    .disabled(movementCount > 0)
-                    if movementCount > 0 {
-                        Text("Il calibro non si cambia: ci sono già \(movementCount) movimenti con quest'arma. Per un kit di conversione crea un'altra arma.")
-                            .font(.caption)
-                            .foregroundStyle(Palette.muted)
-                    }
-                    Picker("Qualifica", selection: $qualification) {
-                        Text("Non indicata").tag(WeaponQualification?.none)
-                        ForEach(WeaponQualification.allCases) { q in
-                            Text(q.label).tag(WeaponQualification?.some(q))
-                        }
-                    }
-                    TextField("Matricola", text: $serial)
-                        .font(.body.monospacedDigit())
-                    TextField("Note", text: $notes, axis: .vertical)
-                        .lineLimit(1...3)
-                }
+            ScrollView {
+                fields
+                    .padding(.horizontal, 16)
+                    .reportHeight()
             }
-            .formStyle(.grouped)
-            .buttonStyle(.borderless)        // nelle righe di un Form ogni pulsante deve avere il suo tocco
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
 
-            ErrorLine(text: error)
-                .padding(.horizontal, 20)
+            if error != nil {
+                ErrorLine(text: error)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .reportHeight()
+            }
 
-            HStack {
+            SheetButtonBar {
                 if let w = original {
-                    Button(w.isArchived ? "Ripristina" : "Archivia") { toggleArchived(w) }
-                        .glassButton()
-                    Button("Elimina…", role: .destructive) { confirmDelete = true }
-                        .glassButton()
+                    SheetPill(w.isArchived ? "Ripristina" : "Archivia",
+                              tint: Palette.desert, textColor: Color.black.opacity(0.75)) { toggleArchived(w) }
+                    SheetPill("Elimina", tint: Color.white, textColor: Palette.militaryGreen) { confirmDelete = true }
                 }
-                Spacer()
-                Button("Annulla") { dismiss() }
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button("Salva") { save() }
+                SheetPill("Salva", tint: Palette.militaryGreen) { save() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
             }
-            .padding(20)
         }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .onPreferenceChange(SheetHeightKey.self) { sheetHeight = $0 }
+        .presentationDetents([.height(min(sheetHeight, 620))])   // sotto il massimo il foglio resta di vetro; il resto scorre dentro
         .onAppear {
             if caliberID.isEmpty { caliberID = store.config.calibers.first?.id ?? "" }
         }
@@ -183,6 +129,138 @@ struct WeaponEditor: View {
         } message: {
             Text("Si elimina solo se non ha movimenti nel registro; altrimenti archiviala.")
         }
+    }
+    // MARK: Campi
+
+    private var fields: some View {
+        VStack(spacing: 14) {
+            photoBlock
+            logoBlock
+            detailsBlock
+        }
+    }
+
+    private var photoBlock: some View {
+        VStack(spacing: 12) {
+            Color.clear
+                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                .overlay {
+                    WeaponImage(weapon: original, data: newImage, removed: removeImage, maxPixel: 700)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            mediaButtons(hasImage ? "Cambia foto…" : "Scegli foto…",
+                         hasImage ? "Rimuovi foto" : nil,
+                         choose: {
+                             pickingLogo = false
+                             choosingImage = true
+                         },
+                         remove: {
+                             newImage = nil
+                             removeImage = true
+                         })
+        }
+    }
+
+    private var logoBlock: some View {
+        VStack(spacing: 12) {
+            Text("Logo (compare nel banner di Inserimento)")
+                .font(.caption)
+                .foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
+            WeaponLogo(weapon: original, data: newLogo, removed: removeLogo)
+                .frame(height: 90)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+            mediaButtons(hasLogo ? "Cambia logo…" : "Scegli logo…",
+                         hasLogo ? "Rimuovi logo" : nil,
+                         choose: {
+                             pickingLogo = true
+                             choosingImage = true
+                         },
+                         remove: {
+                             newLogo = nil
+                             removeLogo = true
+                         })
+        }
+    }
+
+    private var detailsBlock: some View {
+        VStack(spacing: 0) {
+            fieldRow { TextField("Nome (es. Glock 34)", text: $name) }
+            separator
+            fieldRow {
+                LabeledContent("Calibro") {
+                    Picker("Calibro", selection: $caliberID) {
+                        ForEach(store.config.calibers) { c in
+                            Text(c.name).tag(c.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .disabled(movementCount > 0)
+                }
+            }
+            if movementCount > 0 {
+                Text("Il calibro non si cambia: ci sono già \(movementCount) movimenti con quest'arma. Per un kit di conversione crea un'altra arma.")
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+            separator
+            fieldRow {
+                LabeledContent("Qualifica") {
+                    Picker("Qualifica", selection: $qualification) {
+                        Text("Non indicata").tag(WeaponQualification?.none)
+                        ForEach(WeaponQualification.allCases) { q in
+                            Text(q.label).tag(WeaponQualification?.some(q))
+                        }
+                    }
+                    .labelsHidden()
+                }
+            }
+            separator
+            fieldRow {
+                TextField("Matricola", text: $serial)
+                    .font(.body.monospacedDigit())
+            }
+            separator
+            fieldRow {
+                TextField("Note", text: $notes, axis: .vertical)
+                    .lineLimit(1...3)
+                    .padding(.vertical, 12)
+            }
+        }
+        .background(Color.white.opacity(0.07), in: .rect(cornerRadius: 20))
+    }
+
+    private func fieldRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 16)
+            .frame(minHeight: 46)
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(Palette.line)
+            .frame(height: 1)
+            .padding(.leading, 16)
+    }
+
+    /// «Cambia…» e «Rimuovi…»: due pillole di vetro centrate, che si fondono al tocco.
+    private func mediaButtons(_ chooseTitle: String, _ removeTitle: String?,
+                              choose: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                SheetPill(chooseTitle, tint: Color.white, textColor: Palette.militaryGreen, action: choose)
+                if let removeTitle {
+                    SheetPill(removeTitle, action: remove)
+                }
+            }
+        }
+        .focusEffectDisabled()
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: Azioni
