@@ -544,7 +544,8 @@ struct HistogramCard: View {
                 .foregroundStyle(Palette.muted)
             GlassSegmented(selection: $binSize,
                            items: HistogramCard.binSizes,
-                           title: { "\($0)" })
+                           title: { "\($0)" },
+                           inset: 0)
                 .frame(width: 200)
         }
     }

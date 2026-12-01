@@ -32,6 +32,7 @@ struct GlassSegmented<Value: Hashable>: View {
     private let items: [Item]
     @Binding private var selection: Value
     private let height: CGFloat
+    private let inset: CGFloat
 
     /// Colore delle voci sotto la bolla (lo stesso della barra delle pagine) e fuori dalla bolla.
     private let tint = Palette.militaryGreenLight
@@ -44,10 +45,11 @@ struct GlassSegmented<Value: Hashable>: View {
     @State private var pressed = false                          // il dito è sulla bolla
 
     init(selection: Binding<Value>, items: [Value], title: (Value) -> String,
-         symbol: ((Value) -> String?)? = nil, height: CGFloat = 32) {
+         symbol: ((Value) -> String?)? = nil, height: CGFloat = 32, inset: CGFloat = 3) {
         self._selection = selection
         self.items = items.map { Item(value: $0, title: title($0), symbol: symbol?($0)) }
         self.height = height
+        self.inset = inset
     }
 
     private var selectedIndex: Int { items.firstIndex { $0.value == selection } ?? 0 }
@@ -109,12 +111,12 @@ struct GlassSegmented<Value: Hashable>: View {
         Capsule()
             .frame(width: segment, height: height)
             .blur(radius: 2)
-            .offset(x: 3 + CGFloat(lensPos) * segment)
+            .offset(x: inset + CGFloat(lensPos) * segment)
     }
 
     private var labels: some View {
         GeometryReader { geo in
-            let segment = (geo.size.width - 6) / CGFloat(max(items.count, 1))
+            let segment = (geo.size.width - 2 * inset) / CGFloat(max(items.count, 1))
             ZStack {
                 labelRow(colored: false)
                     .mask {
@@ -142,7 +144,7 @@ struct GlassSegmented<Value: Hashable>: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 3)
+        .padding(.horizontal, inset)
     }
 
     @ViewBuilder
