@@ -278,6 +278,7 @@ struct WeaponEditor: View {
             .sheet(isPresented: $showingDenuncia) {
                 DenunciaPreview(pendingData: newDenuncia,
                                 savedURL: store.denunciaURL(for: original),
+                                onPick: { newDenuncia = $0 },
                                 onClose: { showingDenuncia = false })
             }
             separator
@@ -393,22 +394,25 @@ struct WeaponEditor: View {
 /// Il PDF a tutto foglio e sotto due tasti di vetro centrati. «Mostra file» apre l'app File sul PDF
 /// copiato nella cartella Denunce (non sull'originale); «Chiudi» chiude l'anteprima.
 struct DenunciaPreview: View {
-    let pendingData: Data?          // PDF appena scelto, non ancora salvato
-    let savedURL: URL?              // PDF già copiato nella cartella Denunce
+    let savedURL: URL?                       // PDF già copiato nella cartella Denunce
+    let onPick: (Data) -> Void               // nuovo PDF scelto con «Cambia file»: lo tiene il foglio dell'arma
     let onClose: () -> Void
 
     @State private var document: PDFDocument?
+    @State private var isPending: Bool       // il PDF mostrato non è ancora nella cartella Denunce (si copia al Salva)
+    @State private var choosing = false
+    @State private var message: String? = nil
 
-    init(pendingData: Data?, savedURL: URL?, onClose: @escaping () -> Void) {
-        self.pendingData = pendingData
+    init(pendingData: Data?, savedURL: URL?, onPick: @escaping (Data) -> Void, onClose: @escaping () -> Void) {
         self.savedURL = savedURL
+        self.onPick = onPick
         self.onClose = onClose
         if let pendingData {
             _document = State(initialValue: PDFDocument(data: pendingData))
-        } else if let savedURL {
-            _document = State(initialValue: PDFDocument(url: savedURL))
+            _isPending = State(initialValue: true)
         } else {
-            _document = State(initialValue: nil)
+            _document = State(initialValue: savedURL.flatMap { PDFDocument(url: $0) })
+            _isPending = State(initialValue: false)
         }
     }
 
@@ -416,8 +420,8 @@ struct DenunciaPreview: View {
         PDFDocument(data: data) != nil
     }
 
-    /// «Mostra file» serve solo quando il PDF è già nella cartella Denunce.
-    private var revealURL: URL? { pendingData == nil ? savedURL : nil }
+    /// «Mostra file» serve solo quando il PDF mostrato è già nella cartella Denunce.
+    private var revealURL: URL? { isPending ? nil : savedURL }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -428,16 +432,48 @@ struct DenunciaPreview: View {
                     .frame(maxHeight: .infinity)
             }
 
+            if message != nil {
+                ErrorLine(text: message)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+            }
+
             SheetButtonBar {
                 SheetPill("Mostra file", tint: Palette.militaryGreen) {
                     if let revealURL { FilesApp.reveal(revealURL) }
                 }
                 .disabled(revealURL == nil)
+                SheetPill("Cambia file", tint: Color.white, textColor: Palette.militaryGreen) {
+                    message = nil
+                    choosing = true
+                }
                 SheetPill("Chiudi", tint: Color.black, textColor: Color.white) { onClose() }
                     .keyboardShortcut(.cancelAction)
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [UTType.pdf]) { result in
+            replace(with: result)
+        }
+    }
+
+    /// Il nuovo PDF prende il posto di quello mostrato; si copia nella cartella Denunce quando salvi l'arma.
+    private func replace(with result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), let new = PDFDocument(data: data) else {
+                message = "Non riesco a leggere quel PDF."
+                return
+            }
+            document = new
+            isPending = true
+            message = nil
+            onPick(data)
+        case .failure(let failure):
+            message = failure.localizedDescription
+        }
     }
 }
 
