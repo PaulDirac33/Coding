@@ -262,13 +262,24 @@ struct WeaponCard: View {
         }
     }
 
-    /// Spazio fra la scheda della foto e quella delle info.
-    private let pairGap: CGFloat = 8
+    /// Distanza fra la scheda info e quella della foto: quasi a contatto.
+    private let pairGap: CGFloat = 0
+    /// Sotto questa distanza il vetro delle due schede si fonde (stesso meccanismo dei tasti dei fogli).
+    /// Più alto = fusione più marcata; sotto `pairGap` le due schede tornano separate.
+    private let mergeSpacing: CGFloat = 50
 
     var body: some View {
         VStack(spacing: pairGap) {
-            infoCard
-            pictureCard
+            pictureLayout
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .onTapGesture { onEdit(cardFrame) }
+            infoLayout
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .onTapGesture { onEdit(cardFrame) }
+        }
+        .background { glassLayer }
+        .contextMenu {
+            Button("Modifica…") { onEdit(cardFrame) }
         }
         .opacity(weapon.isArchived ? 0.6 : 1)
         .accessibilityElement(children: .combine)
@@ -284,25 +295,31 @@ struct WeaponCard: View {
         }
     }
 
-    // MARK: Le due schede
+    // MARK: Le due schede (contenuto) e il loro vetro fuso
 
-    /// Scheda di sotto: solo la foto, con il bordo di 14 pt su tutti i lati.
-    /// Il tocco apre la modifica in qualsiasi punto; tenendo premuto compare «Modifica…».
-    private var pictureCard: some View {
-        picture
-            .padding(14)
-            .liquidGlass(cornerRadius: 22)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .onTapGesture { onEdit(cardFrame) }
-            .contextMenu {
-                Button("Modifica…") { onEdit(cardFrame) }
+    /// Il solo vetro delle due schede, dietro al contenuto. Stanno nello stesso contenitore
+    /// (uno per arma), quindi si fondono fra loro ma non con le schede delle altre armi.
+    /// Il contenuto delle capsule resta fuori dal contenitore, così le capsule non si fondono nella scheda.
+    private var glassLayer: some View {
+        GlassEffectContainer(spacing: mergeSpacing) {
+            VStack(spacing: pairGap) {
+                // Stessa misura della scheda foto (16:10 + bordo 14 pt).
+                Color.clear
+                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                    .padding(14)
+                    .liquidGlass(cornerRadius: 22)
+                // Stessa misura della scheda info, ma invisibile: serve solo a dare la forma al vetro.
+                infoLayout
+                    .hidden()
+                    .liquidGlass(cornerRadius: 22)
             }
+        }
     }
 
-    /// Scheda di sopra: nome, capsule, riga e colpi/uscite, tutto centrato.
+    /// Scheda di sopra: nome, capsule, riga e colpi/uscite, tutto centrato (senza vetro, lo dà `glassLayer`).
     /// Larga quanto il suo contenuto e centrata sopra la foto; se il contenuto è troppo largo per la foto
     /// (nome o matricola lunghi) occupa tutta la larghezza, con le capsule su più righe come prima.
-    private var infoCard: some View {
+    private var infoLayout: some View {
         ViewThatFits(in: .horizontal) {
             infoContent(compact: true)
                 .fixedSize(horizontal: true, vertical: false)
@@ -310,12 +327,12 @@ struct WeaponCard: View {
                 .frame(maxWidth: .infinity)
         }
         .padding(14)
-        .liquidGlass(cornerRadius: 22)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture { onEdit(cardFrame) }
-        .contextMenu {
-            Button("Modifica…") { onEdit(cardFrame) }
-        }
+    }
+
+    /// Scheda di sotto: solo la foto, con il bordo di 14 pt su tutti i lati (senza vetro, lo dà `glassLayer`).
+    private var pictureLayout: some View {
+        picture
+            .padding(14)
     }
 
     private func infoContent(compact: Bool) -> some View {
