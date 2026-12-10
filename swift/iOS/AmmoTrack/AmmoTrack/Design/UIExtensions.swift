@@ -284,3 +284,45 @@ struct WeaponLogo: View {
         }
     }
 }
+// MARK: - Menù di scelta con la spunta verde
+
+/// Come un `Picker` a menù (valore e frecce ↑↓), ma la voce scelta ha la spunta verde,
+/// come nel filtro delle armi in pagina Dati.
+struct CheckPicker<Value: Hashable>: View {
+    @Binding var selection: Value
+    let values: [Value]
+    let title: (Value) -> String
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(selection: Binding<Value>, values: [Value], title: @escaping (Value) -> String) {
+        _selection = selection
+        self.values = values
+        self.title = title
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(values, id: \.self) { value in
+                Button {
+                    selection = value
+                } label: {
+                    if value == selection {
+                        Label(title(value), systemImage: "checkmark")
+                    } else {
+                        Text(title(value))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(values.contains(selection) ? title(selection) : "—")
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(isEnabled ? Palette.militaryGreenLight : Palette.muted)
+        }
+        .menuOrder(.fixed)
+        .tint(Palette.militaryGreenLight)
+    }
+}

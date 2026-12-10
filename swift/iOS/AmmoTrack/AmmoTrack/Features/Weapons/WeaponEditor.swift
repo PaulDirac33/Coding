@@ -226,13 +226,10 @@ struct WeaponEditor: View {
             separator
             fieldRow {
                 LabeledContent("Calibro") {
-                    Picker("Calibro", selection: $caliberID) {
-                        if caliberID.isEmpty { Text("—").tag("") }
-                        ForEach(store.config.calibers) { c in
-                            Text(c.name).tag(c.id)
-                        }
+                    CheckPicker(selection: $caliberID,
+                                values: (caliberID.isEmpty ? [""] : []) + store.config.calibers.map(\.id)) { id in
+                        id.isEmpty ? "—" : store.config.caliberName(id)
                     }
-                    .labelsHidden()
                     .disabled(movementCount > 0)
                 }
             }
@@ -247,13 +244,10 @@ struct WeaponEditor: View {
             separator
             fieldRow {
                 LabeledContent("Qualifica") {
-                    Picker("Qualifica", selection: $qualification) {
-                        Text("Non indicata").tag(WeaponQualification?.none)
-                        ForEach(WeaponQualification.allCases) { q in
-                            Text(q.label).tag(WeaponQualification?.some(q))
-                        }
+                    CheckPicker(selection: $qualification,
+                                values: [WeaponQualification?.none] + WeaponQualification.allCases.map { Optional($0) }) { q in
+                        q?.label ?? "Non indicata"
                     }
-                    .labelsHidden()
                 }
             }
             separator

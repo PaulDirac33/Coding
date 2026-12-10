@@ -120,36 +120,23 @@ struct MovementEditor: View {
             Group {
                 fieldRow {
                     LabeledContent("Tipo") {
-                        Picker("Tipo", selection: $kind) {
-                            ForEach(MovementKind.allCases) { k in
-                                Text(k.label).tag(k)
-                            }
-                        }
-                        .labelsHidden()
+                        CheckPicker(selection: $kind, values: Array(MovementKind.allCases)) { $0.label }
                     }
                 }
                 separator
                 fieldRow {
                     LabeledContent("Calibro") {
-                        Picker("Calibro", selection: $caliberID) {
-                            if caliberID.isEmpty { Text("—").tag("") }
-                            ForEach(store.config.calibers) { c in
-                                Text(c.name).tag(c.id)
-                            }
+                        CheckPicker(selection: $caliberID,
+                                    values: (caliberID.isEmpty ? [""] : []) + store.config.calibers.map(\.id)) { id in
+                            id.isEmpty ? "—" : store.config.caliberName(id)
                         }
-                        .labelsHidden()
                     }
                 }
                 if allowsReload {
                     separator
                     fieldRow {
                         LabeledContent("Provenienza") {
-                            Picker("Provenienza", selection: $provenance) {
-                                ForEach(Provenance.allCases) { p in
-                                    Text(p.label).tag(p)
-                                }
-                            }
-                            .labelsHidden()
+                            CheckPicker(selection: $provenance, values: Array(Provenance.allCases)) { $0.label }
                         }
                     }
                 }
@@ -177,13 +164,9 @@ struct MovementEditor: View {
                     separator
                     fieldRow {
                         LabeledContent("Arma") {
-                            Picker("Arma", selection: $weaponID) {
-                                Text("Nessuna").tag("")
-                                ForEach(weaponsForCaliber) { w in
-                                    Text(w.name).tag(w.id)
-                                }
+                            CheckPicker(selection: $weaponID, values: [""] + weaponsForCaliber.map(\.id)) { id in
+                                id.isEmpty ? "Nessuna" : (store.config.weapons.first(where: { $0.id == id })?.name ?? id)
                             }
-                            .labelsHidden()
                         }
                     }
                 }
