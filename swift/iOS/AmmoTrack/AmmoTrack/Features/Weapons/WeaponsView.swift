@@ -236,42 +236,64 @@ struct WeaponCard: View {
         if let d = totals?.lastDate { parts.append("Ultimo uso: \(dayText(d))") }
         return parts.joined(separator: " · ")
     }
-    /// Riga «Qualifica» / «Matricola»: scritta a sinistra e valore in una capsula di vetro a destra.
-    /// Se il valore manca resta solo «non indicata» in grigio (la riga tiene la stessa altezza).
-    private func infoRow(_ label: String, value: String?, tint: Color?, textColor: Color,
-                         monospaced: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(.system(size: 13))
-                .foregroundStyle(Color.white.opacity(0.85))
-            Spacer(minLength: 6)
-            if let value {
-                CardCapsule(text: value, tint: tint, textColor: textColor, monospaced: monospaced)
-            } else {
-                Text("non indicata")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.muted)
-            }
+    /// Calibro: solo la capsula, senza scritta.
+    @ViewBuilder
+    private var caliberCapsule: some View {
+        if !weapon.caliberID.isEmpty {
+            CardCapsule(text: store.config.caliberName(weapon.caliberID),
+                        tint: Color(white: 0.25), textColor: Color.white)
         }
-        .frame(minHeight: 26)
+    }
+
+    /// Qualifica: solo la capsula, senza scritta (se non è indicata non compare).
+    @ViewBuilder
+    private var qualificationCapsule: some View {
+        if let q = weapon.qualification {
+            CardCapsule(text: q.label, tint: Palette.militaryGreen, textColor: Color.white)
+        }
+    }
+
+    /// Matricola: solo la capsula, senza scritta (se non è indicata non compare).
+    @ViewBuilder
+    private var serialPair: some View {
+        if !weapon.serial.isEmpty {
+            CardCapsule(text: weapon.serial, tint: Color.white,
+                        textColor: Palette.militaryGreen, monospaced: true)
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             picture
-            HStack(alignment: .center, spacing: 8) {
-                Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                CardCapsule(text: store.config.caliberName(weapon.caliberID),
-                            tint: nil, textColor: Color.white)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                infoRow("Qualifica", value: weapon.qualification?.label,
-                        tint: Palette.militaryGreen, textColor: Color.white)
-                infoRow("Matricola", value: weapon.serial.isEmpty ? nil : weapon.serial,
-                        tint: Color.white, textColor: Palette.militaryGreen, monospaced: true)
+            Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
+                .font(.system(size: 17, weight: .semibold))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .center)
+            ViewThatFits(in: .horizontal) {
+                // Tutto su una riga: calibro, qualifica e matricola.
+                HStack(spacing: 8) {
+                    caliberCapsule
+                    qualificationCapsule
+                    serialPair
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                // Riga troppo corta (matricola lunga): matricola sotto, centrata.
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        caliberCapsule
+                        Spacer(minLength: 8)
+                        qualificationCapsule
+                    }
+                    serialPair
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+                // Scheda strettissima: una voce per riga, centrate.
+                VStack(spacing: 8) {
+                    caliberCapsule
+                    qualificationCapsule
+                    serialPair
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
 
             Rectangle()
@@ -344,8 +366,7 @@ struct CardCapsule: View {
         Text(text)
             .font(monospaced ? base.monospacedDigit() : base)
             .foregroundStyle(textColor)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 12)
             .frame(minHeight: 26)
             .glassEffect(tint.map { Glass.regular.tint($0) } ?? Glass.regular, in: Capsule())
