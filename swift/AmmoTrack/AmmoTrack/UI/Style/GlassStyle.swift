@@ -2,18 +2,29 @@
 //  GlassStyle.swift
 //
 //  Modificatori View: pannello Liquid Glass, capsule e pulsanti in vetro (con ripiego per macOS < 26),
-//  più i due aiutanti per il selettore delle armi che "si trasforma" dal pulsante al pannello.
+//  più i due aiutanti per il selettore delle armi che "si trasforma" dal pulsante al pannello,
+//  e i tasti dei fogli (SheetPill, SheetButtonBar) come sull'iPhone.
 //
 
 import SwiftUI
+
+/// Quanto scurire il vetro (0 = Liquid Glass puro e chiaro, come sull'iPhone; 0.28 = il velo scuro della versione 8).
+let glassDarkening: Double = 0
+
+extension Glass {
+    /// Il vetro «normale» dell'app: puro, oppure con un velo scuro se `glassDarkening` > 0.
+    @available(macOS 26.0, *)
+    static var appRegular: Glass {
+        glassDarkening > 0 ? Glass.regular.tint(Color.black.opacity(glassDarkening)) : Glass.regular
+    }
+}
 
 extension View {
     /// Pannello in vetro: Liquid Glass su macOS 26+, materiale traslucido sui sistemi precedenti.
     @ViewBuilder
     func liquidGlass(cornerRadius: CGFloat = 22) -> some View {
         if #available(macOS 26.0, *) {
-            self.glassEffect(.regular.tint(Color.black.opacity(0.28)),
-                             in: .rect(cornerRadius: cornerRadius))
+            self.glassEffect(Glass.appRegular, in: .rect(cornerRadius: cornerRadius))
         } else {
             self
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
@@ -26,9 +37,9 @@ extension View {
     func glassCapsule(interactive: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
             if interactive {
-                self.glassEffect(.regular.tint(Color.black.opacity(0.28)).interactive(), in: Capsule())
+                self.glassEffect(Glass.appRegular.interactive(), in: Capsule())
             } else {
-                self.glassEffect(.regular.tint(Color.black.opacity(0.28)), in: Capsule())
+                self.glassEffect(Glass.appRegular, in: Capsule())
             }
         } else {
             self
@@ -36,6 +47,37 @@ extension View {
                 .overlay(Capsule().stroke(Palette.line))
         }
     }
+    /// Cerchio di vetro (pulsanti tondi piccoli: Annulla, Ripeti).
+    @ViewBuilder
+    func glassCircle(interactive: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            if interactive {
+                self.glassEffect(Glass.appRegular.interactive(), in: Circle())
+            } else {
+                self.glassEffect(Glass.appRegular, in: Circle())
+            }
+        } else {
+            self
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Palette.line))
+        }
+    }
+
+    /// Pillola di vetro dei fogli: `tint` colora il vetro (nil = vetro chiaro di sistema). Reagisce al clic
+    /// e, dentro un GlassContainer, si fonde un poco con le vicine.
+    @ViewBuilder
+    func sheetGlassCapsule(tint: Color?) -> some View {
+        if #available(macOS 26.0, *) {
+            self.glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(),
+                             in: Capsule())
+        } else {
+            self
+                .background(Capsule().fill(tint.map { $0.opacity(0.85) } ?? Color.white.opacity(0.10)))
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Palette.line))
+        }
+    }
+
     /// Cerchio di vetro colorato per i pulsanti tondi (si combina con `glassMorphID`).
     @ViewBuilder
     func glassTintedCircle(_ tint: Color) -> some View {
@@ -62,9 +104,9 @@ extension View {
     @ViewBuilder
     func glassProminentButton() -> some View {
         if #available(macOS 26.0, *) {
-            self.buttonStyle(.glassProminent)
+            self.buttonStyle(.glassProminent).tint(Palette.militaryGreen)
         } else {
-            self.buttonStyle(.borderedProminent)
+            self.buttonStyle(.borderedProminent).tint(Palette.militaryGreen)
         }
     }
 
@@ -122,6 +164,61 @@ extension View {
         modifier(ProvenanceTintedCircle(t: t))
     }
 }
+// MARK: - Tasti dei fogli (come sull'iPhone)
+
+/// Pillola di vetro dei fogli, la stessa del foglio di modifica movimento dell'iPhone.
+/// `tint`: colore del vetro (nil = vetro chiaro di sistema); `textColor`: colore della scritta.
+struct SheetPill: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let title: String
+    let tint: Color?
+    let textColor: Color
+    let action: () -> Void
+
+    init(_ title: String, tint: Color? = nil, textColor: Color = Color.white, action: @escaping () -> Void) {
+        self.title = title
+        self.tint = tint
+        self.textColor = textColor
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(textColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sheetGlassCapsule(tint: tint)
+        .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// Riga di tasti in fondo a un foglio: vetro che si fonde al tocco, centrata.
+struct SheetButtonBar<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        GlassContainer(spacing: 12) {
+            HStack(spacing: 12) { content }
+        }
+        .focusEffectDisabled()
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+        .padding(.bottom, 18)
+    }
+}
+
 // MARK: - Suggerimento a capsula (al posto di .help)
 
 /// Dove compare il suggerimento rispetto al controllo.

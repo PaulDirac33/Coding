@@ -21,6 +21,8 @@ import AppKit
 /// La casella di inserimento e il banner armi aperto hanno la stessa larghezza.
 enum EntryLayout {
     static let controlWidth: CGFloat = 254
+    /// Larghezza della colonna dei comandi: lascia ai lati del selettore lo spazio per Annulla e Ripeti.
+    static let columnWidth: CGFloat = 340
 }
 
 /// Che cosa si sta per registrare: il calibro (che è quello dell'arma) e l'arma, se indicata.
@@ -85,6 +87,8 @@ struct EntryView: View {
     // inserimento
     @State var inputText = ""
     @State var day: Date? = nil              // nil = oggi
+    @State var time: Date? = nil             // orario scelto per un giorno passato (nil = nessun orario)
+    @State var showTimePicker = false        // selettore dell'orario, aperto dal tasto «Orario» del calendario
     @State var showCalendar = false
     @State var pickerOpen = false
     @State var pickerCommand = PickerCommand()   // ultimo comando da tastiera mandato al banner armi
@@ -432,13 +436,15 @@ struct EntryView: View {
 
     var dateTitle: String {
         if let d = day {
-            return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            var s = d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            if let t = time { s += " · " + t.formatted(date: .omitted, time: .shortened) }
+            return s
         }
         return "Oggi · \(Date().formatted(.dateTime.day().month(.abbreviated)))"
     }
 
     /// La riga della data è un pulsante: apre un piccolo calendario. Se scegli un giorno passato
-    /// la scritta diventa oro, così non lo dimentichi (i movimenti con giorno passato non hanno l'ora).
+    /// la scritta diventa oro, così non lo dimentichi (i movimenti con giorno passato hanno l'ora solo se la scegli con «Orario»).
     var dateButton: some View {
         Button {
             showCalendar = true
@@ -459,13 +465,79 @@ struct EntryView: View {
         .popover(isPresented: $showCalendar, arrowEdge: .bottom) { calendarPopover }
     }
 
+    /// Cambia giorno animando i tasti del calendario: con un giorno passato «Orario» esce da «Oggi»
+    /// verso sinistra; tornando a oggi viene riassorbito e l'orario scelto si azzera.
+    func setDay(_ new: Date?) {
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+            day = new
+            if new == nil { time = nil }
+        }
+    }
+
     var dayBinding: Binding<Date> {
         Binding(get: { day ?? Date() },
-                set: { new in day = Cal.cal.isDateInToday(new) ? nil : new })
+                set: { new in setDay(Cal.cal.isDateInToday(new) ? nil : new) })
+    }
+
+    var timeBinding: Binding<Date> {
+        Binding(get: { time ?? Date() }, set: { time = $0 })
+    }
+
+    /// Orario che si apre dal tasto «Orario».
+    var timePopover: some View {
+        DatePicker("Orario", selection: timeBinding, displayedComponents: .hourAndMinute)
+            .datePickerStyle(.stepperField)
+            .labelsHidden()
+            .padding(16)
+    }
+
+    /// Pillola di vetro dei tasti del calendario. Come i tasti ↑ ↓: bottone semplice + vetro + id,
+    /// così il vetro può fondersi con quello accanto.
+    func calendarPill(_ title: String, tint: Color? = nil, textColor: Color = Color.white, id: String,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(textColor)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 64, minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sheetGlassCapsule(tint: tint)
+        .glassMorphID(id, in: buttonsNS)
+    }
+
+    /// «Orario» (solo con un giorno passato), «Oggi», «Fine». Con un giorno passato «Orario» esce da «Oggi»
+    /// verso sinistra e i tre tasti si ricentrano; tornando a oggi viene riassorbito.
+    var calendarButtons: some View {
+        GlassContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                if day != nil {
+                    calendarPill(time.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Orario",
+                                 tint: Color.white,
+                                 textColor: Palette.militaryGreen,
+                                 id: "timeButton") {
+                        if time == nil { time = Date() }          // primo clic: propone l'ora attuale
+                        showTimePicker = true
+                    }
+                    .popover(isPresented: $showTimePicker, arrowEdge: .bottom) { timePopover }
+                }
+                calendarPill("Oggi", id: "todayButton") {
+                    if day == nil { showCalendar = false } else { setDay(nil) }
+                }
+                calendarPill("Fine", tint: Palette.militaryGreen, id: "doneButton") {
+                    showCalendar = false
+                    inputFocused = true
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .focusEffectDisabled()                           // niente anello di focus quadrato sui tasti
     }
 
     /// Il popover prende la larghezza del calendario (niente larghezza fissa) più un piccolo margine.
-    /// I due tasti si dividono quella larghezza, vicini, in vetro a capsula (alone tondo, non squadrato).
     var calendarPopover: some View {
         VStack(spacing: 10) {
             DatePicker("Data", selection: dayBinding, in: ...Date(), displayedComponents: .date)
@@ -473,27 +545,7 @@ struct EntryView: View {
                 .labelsHidden()
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))   // spigoli tondi, e taglia l'anello di focus
 
-            HStack(spacing: 8) {
-                Button {
-                    day = nil
-                    showCalendar = false
-                } label: {
-                    Text("Oggi").frame(maxWidth: .infinity)
-                }
-                .glassButton()
-                .buttonBorderShape(.capsule)
-
-                Button {
-                    showCalendar = false
-                    inputFocused = true
-                } label: {
-                    Text("Fine").frame(maxWidth: .infinity)
-                }
-                .keyboardShortcut(.defaultAction)
-                .glassProminentButton()
-                .buttonBorderShape(.capsule)
-            }
-            .focusEffectDisabled()                           // niente anello di focus quadrato sui tasti
+            calendarButtons
         }
         .padding(12)
         .fixedSize()
@@ -501,22 +553,22 @@ struct EntryView: View {
 
     // MARK: Provenienza
 
+    /// Altezza del selettore ricaricate/comprate: due righe, simbolo sopra e scritta sotto (come sull'iPhone).
+    static let provenanceHeight: CGFloat = 46
+
     /// Ricaricate / comprate. Per il .22 non c'è scelta: compare solo la nota.
+    /// Ai lati, Annulla e Ripeti (sul Mac sono anche ⌘Z e ⇧⌘Z).
     var provenanceRow: some View {
         ZStack {
             if look.selector {
                 GlassSegmented(options: Provenance.allCases,
                                selection: provenanceBinding,
                                totalWidth: EntryLayout.controlWidth,
-                               walls: .horizontal) { p, selected in
-                    HStack(spacing: 7) {
-                        Image(systemName: p.symbol)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(p.color)
-                        Text(p.label)
-                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.68))
-                    }
+                               height: Self.provenanceHeight,
+                               walls: .horizontal,
+                               tint: { $0.color },                 // oro / rosso solo sotto la bolla
+                               baseColor: Palette.muted) { p, selected in
+                    GlassStackedLabel(symbol: p.symbol, title: p.label, iconSize: 15)
                 }
                 .transition(.opacity)
             } else {
@@ -531,7 +583,47 @@ struct EntryView: View {
                 .transition(.opacity)
             }
         }
-        .frame(height: 36)
+        .frame(width: EntryLayout.columnWidth, height: Self.provenanceHeight)
+        .overlay(alignment: .leading) { undoButton }
+        .overlay(alignment: .trailing) { redoButton }
+    }
+
+    /// Annulla l'ultimo movimento (⌘Z).
+    var undoButton: some View {
+        Button {
+            _ = store.undo()
+        } label: {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 38, height: 38)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassCircle(interactive: true)
+        .disabled(store.undoName == nil)
+        .opacity(store.undoName == nil ? 0.35 : 1)
+        .accessibilityLabel(store.undoName.map { "Annulla \($0)" } ?? "Annulla")
+        .glassHint("Annulla  ⌘Z")
+    }
+
+    /// Ripete l'ultimo movimento annullato (⇧⌘Z).
+    var redoButton: some View {
+        Button {
+            _ = store.redo()
+        } label: {
+            Image(systemName: "arrow.uturn.forward")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 38, height: 38)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassCircle(interactive: true)
+        .disabled(store.redoName == nil)
+        .opacity(store.redoName == nil ? 0.35 : 1)
+        .accessibilityLabel(store.redoName.map { "Ripeti \($0)" } ?? "Ripeti")
+        .glassHint("Ripeti  ⇧⌘Z", placement: .belowTrailing)
     }
 
     // MARK: Stato e ultimo evento

@@ -29,4 +29,11 @@ enum Palette {
     }
     static let warning = Color.orange
     static let danger = Color(red: 0.95, green: 0.36, blue: 0.36)
+
+    /// Verde militare (quello della mimetica, più chiaro dello sfondo): tasti principali.
+    static let militaryGreen = Color(red: 0.34, green: 0.43, blue: 0.25)
+    /// Lo stesso verde, più chiaro: voci dei selettori sotto la bolla, grafici.
+    static let militaryGreenLight = Color(red: 0.58, green: 0.72, blue: 0.42)
+    /// Giallo sabbia «desert»: il colore delle armi coyote/FDE e del tasto «Archivia» / del calibro nell'importazione.
+    static let desert = Color(red: 0.95, green: 0.79, blue: 0.28)
 }

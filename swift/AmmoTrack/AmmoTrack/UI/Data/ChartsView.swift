@@ -15,6 +15,20 @@ struct ChartsView: View {
 
     @State private var binSize = 50
 
+    /// Altezza della sfumatura ai bordi alto e basso (la stessa della pagina Armi).
+    private let edgeFade: CGFloat = 16
+
+    /// Opaca al centro, trasparente ai due bordi.
+    private var edgeFadeMask: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [Color.clear, Color.black], startPoint: .top, endPoint: .bottom)
+                .frame(height: edgeFade)
+            Rectangle().fill(Color.black)
+            LinearGradient(colors: [Color.black, Color.clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: edgeFade)
+        }
+    }
+
     /// Limite da mostrare sul grafico: del calibro scelto, oppure il totale se sono tutti.
     private var limit: Int? {
         if let id = filter.caliberID { return store.config.caliber(id)?.limit }
@@ -53,8 +67,14 @@ struct ChartsView: View {
                 WeaponsCard(items: weapons)
                 HistogramCard(bins: bins, sessionCount: sessions.count, binSize: $binSize)
             }
-            .padding(.bottom, 8)
+            // A riposo la prima e l'ultima scheda stanno fuori dalla sfumatura.
+            .padding(.top, edgeFade)
+            .padding(.bottom, edgeFade + 8)
         }
         .scrollIndicators(.hidden)
+        .mask { edgeFadeMask }
+        // L'area che scorre si allarga di edgeFade sopra e sotto, così a riposo il layout non cambia.
+        .padding(.top, -edgeFade)
+        .padding(.bottom, -edgeFade)
     }
 }

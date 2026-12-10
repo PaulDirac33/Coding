@@ -66,14 +66,13 @@ struct ImportChooserSheet: View {
                        ["2026-03-14", "18:42:10", "9×21", "Sparo", "ricaricate", "-50", "Glock 34", "0123", "…"]]
             ) { mode = .ammotrack }
 
-            HStack {
-                Spacer()
-                Button("Annulla") { dismiss() }
+            SheetButtonBar {
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
             }
         }
-        .padding(22)
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
         .frame(width: 600)
     }
 

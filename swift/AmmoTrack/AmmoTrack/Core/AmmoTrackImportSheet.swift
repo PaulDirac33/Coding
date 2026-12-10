@@ -45,19 +45,12 @@ struct AmmoTrackImportSheet: View {
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 12) {
-                Button(fileName.isEmpty ? "Scegli il file CSV…" : "Cambia file…") {
-                    choosing = true
-                }
-                .glassButton()
-
-                if !fileName.isEmpty {
-                    Text(fileName)
-                        .font(.caption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+            if !fileName.isEmpty {
+                Text(fileName)
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
             if let r = report {
@@ -66,18 +59,18 @@ struct AmmoTrackImportSheet: View {
 
             ErrorLine(text: error)
 
-            HStack {
-                Spacer()
-                Button("Annulla") { dismiss() }
+            SheetButtonBar {
+                SheetPill(fileName.isEmpty ? "Scegli file…" : "Cambia file…",
+                          tint: Color.white, textColor: Palette.militaryGreen) { choosing = true }
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button(importTitle) { runImport() }
+                SheetPill(importTitle, tint: Palette.militaryGreen) { runImport() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
                     .disabled(!canImport)
             }
         }
-        .padding(22)
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
         .frame(width: 600)
         .fileImporter(isPresented: $choosing,
                       allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in

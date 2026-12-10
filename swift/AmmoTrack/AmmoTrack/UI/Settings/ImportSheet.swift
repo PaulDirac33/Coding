@@ -14,6 +14,7 @@ struct ImportSheet: View {
     @EnvironmentObject var store: DataStore
     @Environment(\.dismiss) private var dismiss
 
+    @State private var caliberOpen = false      // la bolla di vetro con l'elenco dei calibri
     @State private var caliberID = ""
     @State private var choosing = false
     @State private var fileName = ""
@@ -36,6 +37,63 @@ struct ImportSheet: View {
         return r.fatalError == nil && !r.movements.isEmpty
     }
 
+    private var caliberPicker: some View {
+        Button {
+            withAnimation(.smooth(duration: 0.25)) { caliberOpen.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(store.config.caliber(caliberID)?.name ?? "Calibro")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.black.opacity(0.75))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Palette.militaryGreen)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sheetGlassCapsule(tint: Palette.desert)
+        .anchorPreference(key: CaliberAnchorKey.self, value: .bounds) { $0 }
+    }
+
+    /// La bolla con i calibri: larga quanto il suo contenuto, di vetro, senza freccia.
+    private var caliberBubble: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(store.config.calibers) { c in
+                Button {
+                    caliberID = c.id
+                    closeCaliberList()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Palette.desert)
+                            .opacity(c.id == caliberID ? 1 : 0)
+                        Text(c.name)
+                            .font(.system(size: 14, weight: c.id == caliberID ? .semibold : .medium))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .fixedSize()
+        .liquidGlass(cornerRadius: 22)
+    }
+
+    private func closeCaliberList() {
+        withAnimation(.smooth(duration: 0.25)) { caliberOpen = false }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Importa dal foglio Numbers")
@@ -47,18 +105,7 @@ struct ImportSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 12) {
-                Picker("Calibro del foglio", selection: $caliberID) {
-                    ForEach(store.config.calibers) { c in
-                        Text(c.name).tag(c.id)
-                    }
-                }
-                .frame(width: 260)
-
-                Button(fileName.isEmpty ? "Scegli il file CSV…" : "Cambia file…") {
-                    choosing = true
-                }
-                .glassButton()
-
+                caliberPicker
                 if !fileName.isEmpty {
                     Text(fileName)
                         .font(.caption)
@@ -74,20 +121,37 @@ struct ImportSheet: View {
 
             ErrorLine(text: error)
 
-            HStack {
-                Spacer()
-                Button("Annulla") { dismiss() }
+            SheetButtonBar {
+                SheetPill(fileName.isEmpty ? "Scegli file…" : "Cambia file…",
+                          tint: Color.white, textColor: Palette.militaryGreen) { choosing = true }
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button(importTitle) { runImport() }
+                SheetPill(importTitle,
+                          tint: (report?.isConsistent ?? true) ? Palette.militaryGreen : Palette.warning) { runImport() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
-                    .tint((report?.isConsistent ?? true) ? nil : Palette.warning)
                     .disabled(!canImport)
             }
         }
-        .padding(22)
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
         .frame(width: 600)
+        .overlayPreferenceValue(CaliberAnchorKey.self) { anchor in
+            GeometryReader { proxy in
+                if caliberOpen, let anchor {
+                    let pill = proxy[anchor]
+                    ZStack(alignment: .topLeading) {
+                        Color.clear                                   // clic fuori dalla bolla: la chiude
+                            .contentShape(Rectangle())
+                            .onTapGesture { closeCaliberList() }
+                        caliberBubble
+                            .alignmentGuide(.leading) { $0.width / 2 }    // centrata sulla pillola
+                            .alignmentGuide(.top) { $0.height + 8 }       // si apre sopra, a 8 pt
+                            .offset(x: pill.midX, y: pill.minY)
+                            .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
+                    }
+                }
+            }
+        }
         .onAppear {
             if caliberID.isEmpty { caliberID = store.config.calibers.first?.id ?? "" }
         }
@@ -249,5 +313,13 @@ struct ImportSheet: View {
         } else {
             dismiss()
         }
+    }
+}
+
+/// Posizione della pillola del calibro, per mettere la bolla della scelta sopra di essa.
+nonisolated struct CaliberAnchorKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }

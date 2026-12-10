@@ -3,6 +3,7 @@
 //
 //  Il registro: un movimento per riga, con i saldi del calibro dopo di esso (ricaricate, comprate, totale),
 //  come le colonne del foglio Numbers. Doppio clic = modifica, clic destro = modifica/elimina.
+//  Le colonne (tranne la data) sono centrate, come sull'iPhone.
 //  Le righe in cui l'uscita porta un saldo sotto zero sono in rosso: di solito manca un movimento.
 //
 
@@ -59,7 +60,7 @@ struct RegistryView: View {
 
     // MARK: Intestazione delle colonne
 
-    private func head(_ text: String, width: CGFloat? = nil, alignment: Alignment = .leading) -> some View {
+    private func head(_ text: String, width: CGFloat? = nil, alignment: Alignment = .center) -> some View {
         Text(text.uppercased())
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(Palette.muted)
@@ -68,18 +69,18 @@ struct RegistryView: View {
 
     private var headerRow: some View {
         HStack(spacing: 0) {
-            head("Data", width: Col.date)
+            head("Data", width: Col.date, alignment: .leading)
             head("Calibro", width: Col.caliber)
             head("Tipo", width: Col.kind)
-            head("Qtà", width: Col.quantity, alignment: .trailing)
+            head("Qtà", width: Col.quantity)
             head("Arma")
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.leading, 16)
-            head("Ricaric.", width: Col.balance, alignment: .trailing)
-            head("Compr.", width: Col.balance, alignment: .trailing)
-            head("Totale", width: Col.balance, alignment: .trailing)
+            head("Ricaric.", width: Col.balance)
+            head("Compr.", width: Col.balance)
+            head("Totale", width: Col.balance)
             head("Nota")
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.leading, 16)
         }
         .padding(.horizontal, 16)
@@ -151,7 +152,7 @@ private struct RegistryRow: View {
     private func balance(_ value: Int, _ color: Color) -> some View {
         Text(numText(value))
             .foregroundStyle(value < 0 ? Palette.danger : (value == 0 ? Palette.muted : color))
-            .frame(width: Col.balance, alignment: .trailing)
+            .frame(width: Col.balance, alignment: .center)
     }
 
     var body: some View {
@@ -169,7 +170,7 @@ private struct RegistryRow: View {
 
             Text(store.config.caliberName(m.caliberID))
                 .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: Col.caliber, alignment: .leading)
+                .frame(width: Col.caliber, alignment: .center)
 
             HStack(spacing: 6) {
                 Image(systemName: m.kind.symbol)
@@ -179,17 +180,17 @@ private struct RegistryRow: View {
                 Text(m.title)
                     .foregroundStyle(Color.white)
             }
-            .frame(width: Col.kind, alignment: .leading)
+            .frame(width: Col.kind, alignment: .center)
 
             Text(quantityText)
                 .fontWeight(.semibold)
                 .foregroundStyle(m.provenance.color)
-                .frame(width: Col.quantity, alignment: .trailing)
+                .frame(width: Col.quantity, alignment: .center)
 
             Text(weaponText)
                 .foregroundStyle(Color.white.opacity(0.85))
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.leading, 16)
 
             balance(row.after.reloaded, Palette.reloaded)
@@ -197,12 +198,12 @@ private struct RegistryRow: View {
             Text(numText(row.after.total))
                 .fontWeight(.semibold)
                 .foregroundStyle(row.after.total < 0 ? Palette.danger : Color.white)
-                .frame(width: Col.balance, alignment: .trailing)
+                .frame(width: Col.balance, alignment: .center)
 
             Text(m.note)
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.leading, 16)
         }
         .font(.system(size: 13).monospacedDigit())

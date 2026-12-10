@@ -5,8 +5,8 @@
 //  con le armi preimpostate, raggruppate per calibro: su macOS 26 il tasto si trasforma nel banner
 //  (GlassEffectContainer + glassEffectID); sui sistemi precedenti è un popover.
 //
-//  Nel banner la scelta è una "bolla" di vetro che scorre in verticale come la lente di GlassSegmented:
-//  premi e trascini, rilasci sulla voce che vuoi. Le armi si aggiungono dalla pagina Armi.
+//  Nel banner la scelta è una "bolla" di vetro vero che scorre in verticale come la lente di GlassSegmented:
+//  premi e trascini, rilasci sulla voce che vuoi (o ↑ ↓ e ↩ da tastiera). Le armi si aggiungono dalla pagina Armi.
 //
 //  Se un calibro non ha ancora armi compare la voce "Senza arma": serve anche per le entrate
 //  (acquisti e ricariche non hanno un'arma) e per lo storico importato.
@@ -351,8 +351,8 @@ struct WeaponPicker: View {
         }
         .animation(Self.absorbAnimation, value: collapsedRaw)
         .coordinateSpace(.named(rowsSpace))
-        .onPreferenceChange(RowFramesKey.self) { rowFrames = $0 }
-        .onPreferenceChange(ToggleFramesKey.self) { toggleFrames = $0 }
+        .onPreferenceChange(RowFramesKey.self) { if rowFrames != $0 { rowFrames = $0 } }
+        .onPreferenceChange(ToggleFramesKey.self) { if toggleFrames != $0 { toggleFrames = $0 } }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(viewportSpace)).minY } action: { contentTop = $0 }
         .background(alignment: .topLeading) { lens }
@@ -378,11 +378,14 @@ struct WeaponPicker: View {
                 Text("· \(hidden) \(hidden == 1 ? "arma nascosta" : "armi nascoste")")
                     .font(.caption2)
                     .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)    // una sola riga, mai a capo
             }
             Spacer()
             Text("\(numText(balance.total)) cartucce")
                 .font(.caption2)
                 .foregroundStyle(Palette.muted)
+                .lineLimit(1)
         }
         .padding(.horizontal, 10)
         .padding(.top, 6)
@@ -641,7 +644,9 @@ struct WeaponPicker: View {
         var hidden = Set<String>()
         for (k, r) in rowFrames {
             let s = span(k, r)
-            if s.minY < topLimit || s.maxY > bottomLimit { hidden.insert(k) }
+            // Tolleranza di 1 pt: la prima voce visibile sta ESATTAMENTE sul limite alto e un errore di arrotondamento
+            // la nasconde a fotogrammi alterni durante l'animazione (il banner si accorcia e si allunga di una riga di continuo).
+            if s.minY < topLimit - 1 || s.maxY > bottomLimit + 1 { hidden.insert(k) }
         }
         // Banner così basso da non mostrare nemmeno una voce: meglio non nascondere nulla.
         if hidden.count == rowFrames.count { return ([], false, false) }
@@ -803,12 +808,41 @@ private struct PickerLensEffect: GeometryEffect {
     }
 }
 
-/// La bolla: a riposo una capsula chiara (come la lente di GlassSegmented), premuta diventa vetro vero.
-/// Le due versioni esistono sempre e cambiano solo opacità, così si muovono insieme (niente "doppione").
+/// La bolla di selezione. Su macOS 26 è vetro vero (Liquid Glass) sempre, a riposo e mentre la premi, come sull'iOS:
+/// premuta si fa un po' più luminosa e proietta un'ombra più marcata. Sui sistemi precedenti: a riposo una capsula
+/// chiara, premuta vetro di materiale (le due versioni cambiano solo opacità, così si muovono insieme).
 private struct PickerLens: View {
     let pressed: Bool
 
     var body: some View {
+        if #available(macOS 26.0, *) {
+            liquidLens
+        } else {
+            classicLens
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private var liquidLens: some View {
+        Color.clear
+            .glassEffect(.clear.tint(Color.white.opacity(pressed ? glassBubblePressedTint : glassBubbleRestTint)), in: Capsule())
+            .overlay(
+                Capsule().fill(LinearGradient(
+                    colors: [Color.white.opacity(0.16), Color.clear, Color.white.opacity(0.05)],
+                    startPoint: .top, endPoint: .bottom))
+                .opacity(pressed ? glassBubblePressedShine : glassBubbleRestShine))
+            .overlay(
+                Capsule().strokeBorder(LinearGradient(
+                    colors: [Color.white.opacity(0.80), Color.white.opacity(0.10), Color.white.opacity(0.45)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+                .opacity(pressed ? 1 : 0.55))
+            .shadow(color: Color.black.opacity(pressed ? 0.30 : 0.10),
+                    radius: pressed ? 10 : 4, y: pressed ? 3 : 1)
+            .animation(.easeOut(duration: 0.15), value: pressed)
+            .allowsHitTesting(false)
+    }
+
+    private var classicLens: some View {
         ZStack {
             // A riposo
             Capsule()
@@ -817,27 +851,17 @@ private struct PickerLens: View {
                 .opacity(pressed ? 0 : 1)
 
             // Premuta: sempre presente, cambia solo opacità e scala
-            glass
+            classicGlass
                 .opacity(pressed ? 1 : 0)
                 .scaleEffect(pressed ? 1 : 0.92)
         }
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder
-    private var glassBase: some View {
-        if #available(macOS 26.0, *) {
-            Color.clear
-                .glassEffect(.clear.tint(Color.white.opacity(0.12)), in: Capsule())
-        } else {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Color.white.opacity(0.14)))
-        }
-    }
-
-    private var glass: some View {
-        glassBase
+    private var classicGlass: some View {
+        Capsule()
+            .fill(.ultraThinMaterial)
+            .overlay(Capsule().fill(Color.white.opacity(0.14)))
             .overlay(Capsule().fill(LinearGradient(
                 colors: [Color.white.opacity(0.16), Color.clear, Color.white.opacity(0.05)],
                 startPoint: .top, endPoint: .bottom)))

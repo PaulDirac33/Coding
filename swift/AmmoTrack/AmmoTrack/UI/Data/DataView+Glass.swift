@@ -3,7 +3,9 @@
 //
 //  I due pannelli di vetro della pagina Dati:
 //  - l'editor del movimento (come l'editor delle armi: sfondo scuro, vetro, ombra, comparsa a molla);
-//  - il menù del filtro armi, che si apre sotto il pulsante (clic fuori o Esc lo chiudono).
+//  - il menù del filtro armi (Filtro non attivo · Solo spari · Solo ricariche · Solo acquisti · armi), che si apre sotto
+//    il pulsante (clic fuori o Esc lo chiudono);
+//  - il menù delle azioni (nuovo, importa, esporta).
 //
 
 import SwiftUI
@@ -93,7 +95,7 @@ extension DataView {
     private var weaponPanel: some View {
         let weapons = store.config.weapons
         // Altezza naturale: 34 pt a voce, 9 pt a linea (1 + 4 + 4), 2 pt fra gli elementi, 8 pt di margine sopra e sotto.
-        let rows = weapons.count + 3
+        let rows = weapons.count + 4
         let dividers = weapons.isEmpty ? 1 : 2
         let children = rows + dividers
         let natural = CGFloat(rows) * 34 + CGFloat(dividers) * 9 + CGFloat(children - 1) * 2 + 16
@@ -105,6 +107,9 @@ extension DataView {
                     chooseFilter(weapon: nil, entries: nil)
                 }
                 menuDivider
+                GlassMenuRow(title: "Solo spari", selected: entryFilter == .shots) {
+                    chooseFilter(weapon: nil, entries: .shots)
+                }
                 GlassMenuRow(title: "Solo ricariche", selected: entryFilter == .reloaded) {
                     chooseFilter(weapon: nil, entries: .reloaded)
                 }
@@ -137,7 +142,7 @@ extension DataView {
             .padding(.horizontal, 6)
     }
 
-    private func chooseFilter(weapon: String?, entries: Provenance?) {
+    private func chooseFilter(weapon: String?, entries: EntryFilter?) {
         withAnimation(Self.slide) {
             weaponFilter = weapon
             entryFilter = entries

@@ -4,6 +4,7 @@
 //  Foglio per creare o modificare un movimento (data, ora facoltativa, tipo, provenienza, calibro,
 //  quantità, arma, nota) e per eliminarlo. Prima di ogni modifica o cancellazione il registro
 //  viene copiato in Backup/.
+//  Stesso disegno del foglio dell'iPhone: righe in un blocco chiaro, tasti di vetro che si fondono al tocco.
 //
 
 import SwiftUI
@@ -55,70 +56,30 @@ struct MovementEditor: View {
         VStack(spacing: 0) {
             Text(original == nil ? "Nuovo movimento" : "Modifica movimento")
                 .font(.headline)
-                .padding(.top, 18)
+                .padding(.top, 22)
+                .padding(.bottom, 14)
 
-            Form {
-                Picker("Tipo", selection: $kind) {
-                    ForEach(MovementKind.allCases) { k in
-                        Text(k.label).tag(k)
-                    }
-                }
+            fields
+                .padding(.horizontal, 16)
 
-                Picker("Calibro", selection: $caliberID) {
-                    ForEach(store.config.calibers) { c in
-                        Text(c.name).tag(c.id)
-                    }
-                }
-
-                if allowsReload {
-                    Picker("Provenienza", selection: $provenance) {
-                        ForEach(Provenance.allCases) { p in
-                            Text(p.label).tag(p)
-                        }
-                    }
-                }
-
-                DatePicker("Data", selection: $day, displayedComponents: .date)
-
-                Toggle("Specifica l'ora", isOn: $hasTime)
-                if hasTime {
-                    DatePicker("Ora", selection: $time, displayedComponents: .hourAndMinute)
-                }
-
-                TextField(kind == .adjustment ? "Quantità (+ o −)" : "Quantità", text: $quantityText)
-
-                if kind == .shot {
-                    Picker("Arma", selection: $weaponID) {
-                        Text("Nessuna").tag("")
-                        ForEach(weaponsForCaliber) { w in
-                            Text(w.name).tag(w.id)
-                        }
-                    }
-                }
-
-                TextField("Nota", text: $note)
+            if error != nil {
+                ErrorLine(text: error)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-                        .fixedSize(horizontal: false, vertical: true)
 
-            ErrorLine(text: error)
-                .padding(.horizontal, 20)
-
-            HStack {
+            SheetButtonBar {
                 if original != nil {
-                    Button("Elimina…", role: .destructive) { confirmDelete = true }
-                        .glassButton()
+                    SheetPill("Elimina", tint: Color.white, textColor: Palette.militaryGreen) {
+                        confirmDelete = true
+                    }
                 }
-                Spacer()
-                Button("Annulla") { dismiss() }
+                SheetPill("Annulla") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                Button("Salva") { save() }
+                SheetPill("Salva", tint: Palette.militaryGreen) { save() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButton()
             }
-            .padding(20)
+            .padding(.top, 6)
         }
         .frame(width: 460)
         .onAppear {
@@ -136,6 +97,104 @@ struct MovementEditor: View {
         } message: {
             Text("Resta una copia di sicurezza del registro in Backup/.")
         }
+    }
+
+    // MARK: Campi
+
+    private var fields: some View {
+        VStack(spacing: 0) {
+            Group {
+                fieldRow {
+                    LabeledContent("Tipo") {
+                        Picker("Tipo", selection: $kind) {
+                            ForEach(MovementKind.allCases) { k in
+                                Text(k.label).tag(k)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+                }
+                separator
+                fieldRow {
+                    LabeledContent("Calibro") {
+                        Picker("Calibro", selection: $caliberID) {
+                            if caliberID.isEmpty { Text("—").tag("") }
+                            ForEach(store.config.calibers) { c in
+                                Text(c.name).tag(c.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+                }
+                if allowsReload {
+                    separator
+                    fieldRow {
+                        LabeledContent("Provenienza") {
+                            Picker("Provenienza", selection: $provenance) {
+                                ForEach(Provenance.allCases) { p in
+                                    Text(p.label).tag(p)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        }
+                    }
+                }
+            }
+            Group {
+                separator
+                fieldRow { DatePicker("Data", selection: $day, displayedComponents: .date) }
+                separator
+                fieldRow { Toggle("Specifica l'ora", isOn: $hasTime).toggleStyle(.switch) }
+                if hasTime {
+                    separator
+                    fieldRow { DatePicker("Ora", selection: $time, displayedComponents: .hourAndMinute) }
+                }
+            }
+            Group {
+                separator
+                fieldRow {
+                    LabeledContent(kind == .adjustment ? "Quantità (+ o −)" : "Quantità") {
+                        TextField("0", text: $quantityText)
+                            .textFieldStyle(.plain)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                if kind == .shot {
+                    separator
+                    fieldRow {
+                        LabeledContent("Arma") {
+                            Picker("Arma", selection: $weaponID) {
+                                Text("Nessuna").tag("")
+                                ForEach(weaponsForCaliber) { w in
+                                    Text(w.name).tag(w.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        }
+                    }
+                }
+                separator
+                fieldRow { TextField("Nota", text: $note).textFieldStyle(.plain) }
+            }
+        }
+        .background(Color.white.opacity(0.07), in: .rect(cornerRadius: 20))
+    }
+
+    private func fieldRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 16)
+            .frame(minHeight: 46)
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(Palette.line)
+            .frame(height: 1)
+            .padding(.leading, 16)
     }
 
     // MARK: Azioni

@@ -1,29 +1,53 @@
 //
 //  GlassSegmented.swift
 //
-//  Selettore in vetro con la lente che segue il puntatore, e le etichette (testo e pallini).
-//  (Copiato dall'altra app, invariato.)
+//  Selettore in vetro con la bolla che segue il puntatore, come i selettori dell'app iOS.
+//
+//  COME È FATTO (dal basso verso l'alto)
+//   1. la barra: Liquid Glass chiaro, senza velo scuro (come sull'iPhone);
+//   2. la bolla: vetro vero trasparente (rifrange lo sfondo e la barra); premuta si ingrandisce, si allunga con la
+//      velocità e rimbalza sui bordi;
+//   3. le voci, SOPRA la bolla (restano sempre nitide, come sull'iPhone): bianche fuori dalla bolla, colorate
+//      (verde militare o il colore che scegli) SOLO sotto la bolla e un po' ingrandite. Sono due copie: la bianca
+//      ha un buco, la colorata è ritagliata dalla bolla.
+//  Le voci le disegna chi usa il selettore (`content`), SENZA colorarle: il colore lo mette GlassSegmented.
+//  Voci alte (simbolo sopra e scritta sotto): `height` più grande e `GlassStackedLabel` come contenuto.
+//
+//  NOTA: su macOS non esiste un controllo di sistema con la bolla di vetro dell'iPhone (UISegmentedControl):
+//  NSSegmentedControl non la ha. Qui la bolla è costruita con il Liquid Glass di SwiftUI.
 //
 
 import SwiftUI
 
-// MARK: - Selettore in vetro (come la barra dell'app Musica e Telefono)
+// MARK: - Da regolare
 
-/// Barra di vetro con una "lente" che segue il puntatore in modo continuo.
-/// A riposo la lente è una capsula chiara sulla voce selezionata; appena la tocchi o la
-/// trascini diventa vetro vero (Liquid Glass), più grande e con l'ombra, come in Musica.
-/// Si allunga nella direzione in cui la muovi e, quando la rilasci, rimbalza come una goccia
-/// prima di fermarsi sulla voce più vicina.
-/// Il contenuto di ogni voce (testo, simbolo, pallini...) lo decide chi usa il selettore.
-///
+/// Quanto è più chiara la barra (0 = vetro puro, 0.1 = molto più chiara).
+let glassBarLift: Double = 0.06
+/// Tinta bianca della bolla a riposo e premuta (0 = vetro puro, trasparente; più alto = più lattiginoso).
+let glassBubbleRestTint: Double = 0.03
+let glassBubblePressedTint: Double = 0.06
+/// Riflesso bianco in alto nella bolla, a riposo e premuta (0 = nessuno).
+let glassBubbleRestShine: Double = 0.35
+let glassBubblePressedShine: Double = 0.6
+/// Ingrandimento di simbolo e scritta sotto la bolla mentre la tocchi o la trascini (1 = nessuno, 1.2 = +20%).
+let glassLensZoomPressed: CGFloat = 1.1
+/// Ingrandimento a bolla ferma (1 = nessuno).
+let glassLensZoomAtRest: CGFloat = 1.0
+
+// MARK: - Selettore
+
+/// Barra di vetro con una "bolla" che segue il puntatore in modo continuo.
 /// Larghezza: o fissi quella di ogni voce (`segmentWidth`), oppure fissi quella di tutta
 /// la barra (`totalWidth`) e le voci si dividono lo spazio in parti uguali.
 struct GlassSegmented<T: Hashable, Content: View>: View {
     let options: [T]
     @Binding var selection: T
     var segmentWidth: CGFloat
-    let walls: Edge.Set                    // ← nuovo: lati dove la lente sbatte e si schiaccia
-    let content: (T, Bool) -> Content      // (voce, è selezionata?)
+    let height: CGFloat
+    let walls: Edge.Set                    // lati dove la lente sbatte e si schiaccia
+    let underLensColor: (T) -> Color       // colore della voce SOTTO la bolla (parametro `tint` dell'init)
+    let baseColor: Color                   // colore delle voci fuori dalla bolla
+    let content: (T, Bool) -> Content      // (voce, è selezionata?) — senza colori: li mette il selettore
 
     /// Margine fra il bordo della barra e la prima/ultima voce.
     /// (Statica e calcolata perché serve già dentro l'init; nei tipi generici
@@ -34,11 +58,17 @@ struct GlassSegmented<T: Hashable, Content: View>: View {
          selection: Binding<T>,
          segmentWidth: CGFloat = 80,
          totalWidth: CGFloat? = nil,
-         walls: Edge.Set = .horizontal,              // ← nuovo
+         height: CGFloat = 36,
+         walls: Edge.Set = .horizontal,
+         tint: @escaping (T) -> Color = { _ in Palette.militaryGreenLight },
+         baseColor: Color = Color.white,
          @ViewBuilder content: @escaping (T, Bool) -> Content) {
         self.options = options
         self._selection = selection
-        self.walls = walls                  // ← nuova riga
+        self.height = height
+        self.walls = walls
+        self.underLensColor = tint
+        self.baseColor = baseColor
         if let totalWidth, !options.isEmpty {
             // barra = voci + un margine a ciascun capo
             self.segmentWidth = (totalWidth - 2 * Self.barInset) / CGFloat(options.count)
@@ -58,7 +88,6 @@ struct GlassSegmented<T: Hashable, Content: View>: View {
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.50, dampingFraction: 0.48)))
     private var drag: DragState? = nil
 
-    private let height: CGFloat = 36
     private var inset: CGFloat { Self.barInset }
 
     private var index: Int { options.firstIndex(of: selection) ?? 0 }
@@ -80,7 +109,7 @@ struct GlassSegmented<T: Hashable, Content: View>: View {
         ZStack(alignment: .leading) {
             track
 
-            lens
+            GlassBubble(pressed: pressed)
                 .frame(width: lensW, height: lensH)
                 .modifier(LensEffect(center: center,
                                      scaleX: base + stretchX,
@@ -88,15 +117,10 @@ struct GlassSegmented<T: Hashable, Content: View>: View {
                                      wallLeading: walls.contains(.leading) ? -2 : nil,
                                      wallTrailing: walls.contains(.trailing) ? w * n + inset * 2 + 2: nil))
 
-            HStack(spacing: 0) {
-                ForEach(options.indices, id: \.self) { i in
-                    content(options[i], i == index)
-                        .frame(width: w, height: height)
-                }
-            }
-            .padding(.horizontal, inset)
-            .animation(.easeOut(duration: 0.15), value: index)
-            .allowsHitTesting(false)
+            // Le voci stanno SOPRA la bolla: simbolo e scritta restano sempre ben leggibili.
+            labels(center: center, segment: w)
+                .frame(width: w * n + inset * 2, height: height)
+                .allowsHitTesting(false)
         }
         .frame(width: w * n + inset * 2, height: height)
         .contentShape(Capsule())
@@ -120,71 +144,144 @@ struct GlassSegmented<T: Hashable, Content: View>: View {
         )
     }
 
-    /// La barra: vetro vero (Liquid Glass) con un velo scuro, come la barra di Musica.
+    // MARK: Voci (bianche fuori dalla bolla, colorate sotto)
+
+    /// Fuori dalla bolla: voci bianche ferme (sotto la bolla c'è un buco).
+    /// Dentro la bolla: la copia colorata, ingrandita attorno al proprio centro e ritagliata dal bordo della bolla.
+    private func labels(center: CGFloat, segment w: CGFloat) -> some View {
+        ZStack {
+            labelRow(colored: false, center: center, segment: w)
+                .mask {
+                    Rectangle()
+                        .overlay(alignment: .leading) {
+                            lensCutout(center: center, segment: w).blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                }
+            labelRow(colored: true, center: center, segment: w)
+                .mask(alignment: .leading) { lensCutout(center: center, segment: w) }
+                .accessibilityHidden(true)          // la copia bianca è quella che legge VoiceOver
+        }
+    }
+
+    private func labelRow(colored: Bool, center: CGFloat, segment w: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            ForEach(options.indices, id: \.self) { i in
+                content(options[i], i == index)
+                    .foregroundStyle(colored ? underLensColor(options[i]) : baseColor)
+                    .scaleEffect(colored ? zoom(i, center: center, segment: w) : 1)
+                    .frame(width: w, height: height)
+            }
+        }
+        .padding(.horizontal, inset)
+        .animation(.easeOut(duration: 0.15), value: index)
+    }
+
+    /// La sagoma della bolla (bordo morbido): segue il centro della lente, nello spazio della barra.
+    private func lensCutout(center: CGFloat, segment w: CGFloat) -> some View {
+        Capsule()
+            .frame(width: w, height: height)
+            .blur(radius: 2)
+            .offset(x: center - w / 2)
+    }
+
+    /// Ingrandimento della voce `i` (solo nella copia sotto la bolla): massimo con la bolla centrata su di lei, nullo quando è sulla vicina.
+    private func zoom(_ i: Int, center: CGFloat, segment w: CGFloat) -> CGFloat {
+        let labelCenter = inset + CGFloat(i) * w + w / 2
+        let coverage = max(0, 1 - abs(center - labelCenter) / w)
+        let z = pressed ? glassLensZoomPressed : glassLensZoomAtRest
+        return 1 + (z - 1) * coverage
+    }
+
+    /// La barra: Liquid Glass chiaro (macOS 26); prima, materiale traslucido.
     @ViewBuilder
     private var track: some View {
         if #available(macOS 26.0, *) {
             Color.clear
-                .glassEffect(.regular.tint(Color.black.opacity(0.30)), in: Capsule())
+                .glassEffect(.regular, in: Capsule())
+                .overlay(Capsule().fill(Color.white.opacity(glassBarLift)))
         } else {
             Capsule()
-                .fill(Color.black.opacity(0.34))
+                .fill(Color.white.opacity(0.08))
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
         }
     }
+}
 
-    /// A riposo una capsula chiara semitrasparente; mentre la sposti, vetro vero.
-    private var lens: some View {
-        ZStack {
-            Capsule()
-                .fill(Color.white.opacity(0.14))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                .opacity(pressed ? 0 : 1)
-            if pressed {
-                glassLens
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-        }
-        .allowsHitTesting(false)
-    }
+// MARK: - La bolla
 
-    private var glassLens: some View {
-        glassBase
-            .overlay(Capsule().fill(highlight))
-            .overlay(Capsule().strokeBorder(rim, lineWidth: 1.2))
-            .shadow(color: Color.black.opacity(0.40), radius: 12, y: 4)
-    }
+/// La bolla di vetro: Liquid Glass trasparente (`.clear`), con riflesso in alto, bordo luminoso e ombra.
+/// A riposo è leggera; premuta si fa più luminosa e proietta un'ombra più marcata.
+/// Sta SOTTO le voci del selettore: non le copre. Prima di macOS 26: capsula di materiale.
+struct GlassBubble: View {
+    let pressed: Bool
 
-    @ViewBuilder
-    private var glassBase: some View {
+    var body: some View {
         if #available(macOS 26.0, *) {
-            Color.clear
-                .glassEffect(.clear.tint(Color.white.opacity(0.12)), in: Capsule())
+            liquid
         } else {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Color.white.opacity(0.14)))
+            classic
         }
     }
 
-    /// Riflesso morbido: più chiaro in alto, quasi nullo al centro, un filo più chiaro in basso.
-    private var highlight: LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(0.16), Color.clear, Color.white.opacity(0.05)],
-                       startPoint: .top, endPoint: .bottom)
+    @available(macOS 26.0, *)
+    private var liquid: some View {
+        Color.clear
+            .glassEffect(.clear.tint(Color.white.opacity(pressed ? glassBubblePressedTint : glassBubbleRestTint)),
+                         in: Capsule())
+            .overlay(
+                Capsule().fill(LinearGradient(
+                    colors: [Color.white.opacity(0.16), Color.clear, Color.white.opacity(0.05)],
+                    startPoint: .top, endPoint: .bottom))
+                .opacity(pressed ? glassBubblePressedShine : glassBubbleRestShine))
+            .overlay(
+                Capsule().strokeBorder(LinearGradient(
+                    colors: [Color.white.opacity(0.80), Color.white.opacity(0.10), Color.white.opacity(0.45)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+                .opacity(pressed ? 1 : 0.55))
+            .shadow(color: Color.black.opacity(pressed ? 0.30 : 0.10),
+                    radius: pressed ? 10 : 4, y: pressed ? 3 : 1)
+            .animation(.easeOut(duration: 0.15), value: pressed)
+            .allowsHitTesting(false)
     }
 
-    private var rim: LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(0.80), Color.white.opacity(0.10), Color.white.opacity(0.45)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    private var classic: some View {
+        Capsule()
+            .fill(.ultraThinMaterial)
+            .overlay(Capsule().fill(Color.white.opacity(pressed ? 0.12 : 0.06)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(pressed ? 0.45 : 0.20), lineWidth: 1))
+            .shadow(color: Color.black.opacity(pressed ? 0.40 : 0.14), radius: pressed ? 12 : 5, y: pressed ? 4 : 2)
+            .animation(.easeOut(duration: 0.15), value: pressed)
+            .allowsHitTesting(false)
     }
 }
 
-/// Testo di una voce del selettore: bianco e più marcato se selezionata.
+// MARK: - Etichette
+
+/// Testo di una voce del selettore: più marcato se selezionata. Il colore lo decide GlassSegmented
+/// (bianco fuori dalla bolla, colorato sotto).
 func glassLabel(_ text: String, selected: Bool) -> some View {
     Text(text)
         .font(.system(size: 13, weight: selected ? .semibold : .medium))
-        .foregroundStyle(selected ? Color.white : Color.white.opacity(0.68))
+}
+
+/// Voce alta: simbolo sopra e scritta sotto, come la barra delle pagine e il selettore ricaricate/comprate dell'iPhone.
+/// Va con un selettore alto (`height` 46 o più).
+struct GlassStackedLabel: View {
+    let symbol: String
+    let title: String
+    var iconSize: CGFloat = 15
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: .semibold))
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+        }
+    }
 }
 
 /// Quattro pallini: `filled` pieni e gli altri vuoti (1 = ●○○○, 4 = ●●●●).

@@ -449,7 +449,7 @@ struct WeaponsCard: View {
         Chart(items) { w in
             BarMark(x: .value("Colpi", w.shots),
                     y: .value("Arma", w.name))
-                .foregroundStyle(Palette.data.opacity(0.75))
+                .foregroundStyle(CamoFill.style)
                 .annotation(position: .trailing) {
                     Text("\(numText(w.shots)) · \(w.sessions) usc.")
                         .font(.caption)
@@ -527,17 +527,17 @@ struct HistogramCard: View {
                               xEnd: .value("A", Double(b.end) - gap),
                               yStart: .value("Zero", 0),
                               yEnd: .value("Uscite", b.count))
-                    .foregroundStyle(Palette.data.opacity(0.70))
+                    .foregroundStyle(CamoFill.style)
             }
             if let sel = selectedBin {
                 RectangleMark(xStart: .value("Da", Double(sel.start) + gap),
                               xEnd: .value("A", Double(sel.end) - gap),
                               yStart: .value("Zero", 0),
                               yEnd: .value("Uscite", sel.count))
-                    .foregroundStyle(Palette.data)
+                    .foregroundStyle(Palette.militaryGreenLight)
                     .annotation(position: .top, spacing: 4) {
                         ChartTooltip(title: "\(numText(sel.start)) – \(numText(sel.end - 1)) colpi",
-                                     rows: [TooltipRow(color: Palette.data, label: "Uscite", value: "\(sel.count)"),
+                                     rows: [TooltipRow(color: Palette.militaryGreenLight, label: "Uscite", value: "\(sel.count)"),
                                             TooltipRow(color: nil, label: "Quota",
                                                        value: share(sel.count))])
                     }

@@ -34,7 +34,7 @@ extension EntryView {
         let current = Cal.startOfDay(day ?? Date())
         guard let moved = Cal.cal.date(byAdding: .day, value: days, to: current) else { return }
         let target = min(moved, Cal.startOfDay(Date()))
-        day = Cal.cal.isDateInToday(target) ? nil : target
+        setDay(Cal.cal.isDateInToday(target) ? nil : target)
     }
     /// Manda un comando da tastiera al banner armi.
     func sendPicker(_ key: PickerKey) {
@@ -244,7 +244,7 @@ extension EntryView {
     }
 
     /// Registra il numero scritto come «sparate» (.shot) o «aggiunte» (.added), con la provenienza scelta.
-    /// Oggi: data e ora di adesso. Giorno passato (dal calendario): solo la data, con l'ora convenzionale.
+    /// Oggi: data e ora di adesso. Giorno passato (dal calendario): la data, con l'ora convenzionale oppure quella scelta con «Orario».
     func commit(_ kind: MovementKind) {
         guard let q = quantity else { return }
         let t = target
@@ -261,8 +261,13 @@ extension EntryView {
         var date = Date()
         var hasTime = true
         if let d = day, !Cal.cal.isDateInToday(d) {
-            date = Cal.stamp(day: d, kind: kind)
-            hasTime = false
+            if let picked = time {                               // giorno passato con orario scelto
+                let c = Cal.cal.dateComponents([.hour, .minute], from: picked)
+                date = Cal.at(Cal.startOfDay(d), hour: c.hour ?? 0, minute: c.minute ?? 0, second: 0)
+            } else {                                             // giorno passato senza orario: ora convenzionale
+                date = Cal.stamp(day: d, kind: kind)
+                hasTime = false
+            }
         }
 
         let m = Movement(date: date,

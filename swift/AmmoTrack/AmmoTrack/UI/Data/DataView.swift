@@ -26,11 +26,32 @@ struct DataView: View {
         var title: String { self == .registry ? "Registro" : "Grafici" }
     }
 
+    /// Filtri del menù oltre a quello per arma.
+    enum EntryFilter {
+        case shots, reloaded, bought
+
+        var title: String {
+            switch self {
+            case .shots: return "Solo spari"
+            case .reloaded: return "Solo ricariche"
+            case .bought: return "Solo acquisti"
+            }
+        }
+
+        func matches(_ m: Movement) -> Bool {
+            switch self {
+            case .shots: return m.kind == .shot
+            case .reloaded: return m.kind == .added && m.provenance == .reloaded
+            case .bought: return m.kind == .added && m.provenance == .bought
+            }
+        }
+    }
+
     @State var mode: Mode = .registry
     @State var caliberFilter: CaliberFilter = .all
     @State var period: Period = .all
     @State var weaponFilter: String? = nil
-    @State var entryFilter: Provenance? = nil     // nil = nessuno · .reloaded = solo ricariche · .bought = solo acquisti
+    @State var entryFilter: EntryFilter? = nil    // nil = nessuno · .shots = solo spari · .reloaded = solo ricariche · .bought = solo acquisti
     @State var editing: EditorTarget? = nil
     @State var showImport = false
     @State var exporting = false
@@ -62,12 +83,12 @@ struct DataView: View {
     }
 
     var weaponFilterName: String {
-        if let p = entryFilter { return p == .reloaded ? "Solo ricariche" : "Solo acquisti" }
+        if let p = entryFilter { return p.title }
         guard let id = weaponFilter else { return "Filtro non attivo" }
         return store.config.weapon(id)?.name ?? "Arma eliminata"
     }
 
-    /// true se è attivo un qualunque filtro del menù (arma, solo ricariche, solo acquisti).
+    /// true se è attivo un qualunque filtro del menù (arma, solo spari, solo ricariche, solo acquisti).
     var isFilterActive: Bool { weaponFilter != nil || entryFilter != nil }
 
     /// Righe del registro dopo i filtri, dalla più recente.
@@ -77,7 +98,7 @@ struct DataView: View {
         let selected = store.ledger.rows.filter { r in
             if let cid, r.movement.caliberID != cid { return false }
             if let w = weaponFilter, r.movement.weaponID != w { return false }
-            if let p = entryFilter, !(r.movement.kind == .added && r.movement.provenance == p) { return false }
+            if let p = entryFilter, !p.matches(r.movement) { return false }
             if let since, r.movement.date < since { return false }
             return true
         }
@@ -128,7 +149,6 @@ struct DataView: View {
                            segmentWidth: 56) { m, selected in
                 Image(systemName: m.symbol)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(selected ? Color.white : Color.white.opacity(0.68))
                     .accessibilityLabel(m.title)
             }
 
@@ -163,6 +183,8 @@ struct DataView: View {
             HStack(spacing: 6) {
                 Text(weaponFilterName)
                     .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.35), value: weaponFilterName)
             }
             .font(.system(size: 13, weight: !isFilterActive ? .medium : .semibold))
             .foregroundStyle(!isFilterActive ? Color.white.opacity(0.68) : Color.white)

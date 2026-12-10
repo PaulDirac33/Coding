@@ -33,23 +33,34 @@ nonisolated enum BackupMode: Sendable {
     case always
 }
 
+/// Il file è su iCloud Drive ma non è ancora stato scaricato su questo dispositivo.
+nonisolated struct ICloudDownloadPending: LocalizedError, Sendable {
+    let name: String
+
+    var errorDescription: String? {
+        "«\(name)» è su iCloud e non è ancora stato scaricato: attendi qualche istante (nel frattempo l'app non lo modifica)."
+    }
+}
+
 nonisolated struct ArchiveFiles: Sendable {
     let folder: URL
 
     static let movementsName = "movimenti.csv"
     static let configName = "armi.json"
     static let imagesFolder = "Immagini"
+    static let denunceFolder = "Denunce"
     static let backupFolder = "Backup"
 
     var movementsURL: URL { folder.appendingPathComponent(ArchiveFiles.movementsName) }
     var configURL: URL { folder.appendingPathComponent(ArchiveFiles.configName) }
     var imagesURL: URL { folder.appendingPathComponent(ArchiveFiles.imagesFolder, isDirectory: true) }
+    var denunceURL: URL { folder.appendingPathComponent(ArchiveFiles.denunceFolder, isDirectory: true) }
     var backupURL: URL { folder.appendingPathComponent(ArchiveFiles.backupFolder, isDirectory: true) }
 
     /// Crea la cartella e le sottocartelle se mancano.
     func prepare() throws {
         let fm = FileManager.default
-        for url in [folder, imagesURL, backupURL] where !fm.fileExists(atPath: url.path) {
+        for url in [folder, imagesURL, denunceURL, backupURL] where !fm.fileExists(atPath: url.path) {
             try fm.createDirectory(at: url, withIntermediateDirectories: true)
         }
     }
@@ -63,7 +74,18 @@ nonisolated struct ArchiveFiles: Sendable {
     // MARK: Lettura
 
     private func readData(_ url: URL) throws -> Data? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else {
+            // iCloud Drive: un file non ancora scaricato può esserci solo come segnaposto ".nome.icloud".
+            // Non è "assente": avvio il download e lo segnalo, così l'app non ne crea uno nuovo al suo posto.
+            let placeholder = url.deletingLastPathComponent()
+                .appendingPathComponent(".\(url.lastPathComponent).icloud")
+            if fm.fileExists(atPath: placeholder.path) {
+                try? fm.startDownloadingUbiquitousItem(at: url)
+                throw ICloudDownloadPending(name: url.lastPathComponent)
+            }
+            return nil
+        }
         return try Data(contentsOf: url)
     }
 
@@ -121,6 +143,15 @@ nonisolated struct ArchiveFiles: Sendable {
 
     func deleteImage(name: String) {
         try? FileManager.default.removeItem(at: imagesURL.appendingPathComponent(name))
+    }
+    
+    func writeDenuncia(_ data: Data, name: String) throws {
+        try FileManager.default.createDirectory(at: denunceURL, withIntermediateDirectories: true)
+        try data.write(to: denunceURL.appendingPathComponent(name), options: .atomic)
+    }
+
+    func deleteDenuncia(name: String) {
+        try? FileManager.default.removeItem(at: denunceURL.appendingPathComponent(name))
     }
 
     // MARK: Copie di sicurezza

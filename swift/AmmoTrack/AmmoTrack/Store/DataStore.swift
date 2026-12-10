@@ -61,8 +61,6 @@ final class DataStore: ObservableObject {
         started = true
         if let url = FolderAccess.restore() {
             open(url)
-        } else if let url = FolderAccess.defaultFolder {
-            open(url)
         } else {
             needsFolder = true
         }
@@ -432,9 +430,11 @@ final class DataStore: ObservableObject {
 
     // MARK: Armi e immagini
 
-    /// Salva (o crea) un'arma. `newImage` è un JPEG già pronto, `newLogo` un PNG; i `remove…` tolgono quelli attuali.
+    /// Salva (o crea) un'arma. `newImage` è un JPEG già pronto, `newLogo` un PNG, `newDenuncia` il PDF della
+    /// denuncia (si copia nella cartella Denunce); i `remove…` tolgono quelli attuali.
     func saveWeapon(_ weapon: Weapon, newImage: Data?, removeImage: Bool,
-                    newLogo: Data? = nil, removeLogo: Bool = false) -> String? {
+                    newLogo: Data? = nil, removeLogo: Bool = false,
+                    newDenuncia: Data? = nil) -> String? {
         guard let f = files else { return "Cartella dei dati non disponibile." }
         var w = weapon
         let isNew = config.weapon(weapon.id) == nil
@@ -466,6 +466,20 @@ final class DataStore: ObservableObject {
             w.logoFile = nil
         }
 
+        var writtenDenuncia: String? = nil
+        if let data = newDenuncia {
+            let name = "\(w.id)-denuncia-\(Int(Date().timeIntervalSince1970)).pdf"
+            do {
+                try f.writeDenuncia(data, name: name)
+            } catch {
+                if newImage != nil, let written = w.imageFile { f.deleteImage(name: written) }
+                if let written = writtenLogo { f.deleteImage(name: written) }
+                return describe(error, path: f.denunceURL.path)
+            }
+            w.denunciaFile = name
+            writtenDenuncia = name
+        }
+
         let saved = w
         let error = mutateConfig(undoName: isNew ? "Nuova arma" : "Modifica arma") { cfg in
             if let i = cfg.weapons.firstIndex(where: { $0.id == saved.id }) {
@@ -480,8 +494,16 @@ final class DataStore: ObservableObject {
             // salvataggio fallito: tolgo i file appena scritti
             if newImage != nil, let name = saved.imageFile { f.deleteImage(name: name) }
             if let name = writtenLogo { f.deleteImage(name: name) }
+            if let name = writtenDenuncia { f.deleteDenuncia(name: name) }
         }
         return error
+    }
+
+    /// Il PDF della denuncia dentro la cartella Denunce (nil se l'arma non ne ha uno o il file non si trova).
+    func denunciaURL(for weapon: Weapon?) -> URL? {
+        guard let weapon, let name = weapon.denunciaFile, let f = files else { return nil }
+        let url = f.denunceURL.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
     /// Elimina un'arma solo se non ha movimenti; altrimenti va archiviata.
     func deleteWeapon(_ id: String) -> String? {
@@ -513,6 +535,19 @@ final class DataStore: ObservableObject {
         imageCache[key] = image
         return image
     }
+    /// Decodifica in anticipo foto e loghi delle armi (alle misure che usano il banner e le schede), una alla volta:
+    /// fra l'una e l'altra lo schermo può aggiornarsi. Così il banner armi non deve leggerli dal disco mentre si apre.
+    func warmImages() async {
+        for weapon in config.weapons where !weapon.isArchived {
+            _ = logo(for: weapon, maxPixel: 96)
+            await Task.yield()
+            _ = logo(for: weapon, maxPixel: 102)
+            await Task.yield()
+            _ = image(for: weapon, maxPixel: 900)
+            await Task.yield()
+        }
+    }
+
     /// Logo dell'arma (PNG con trasparenza), con cache in memoria.
     func logo(for weapon: Weapon?, maxPixel: Int) -> CGImage? {
         guard let weapon, let name = weapon.logoFile, let f = files else { return nil }
@@ -530,7 +565,7 @@ final class DataStore: ObservableObject {
         if let e = error as? CocoaError {
             switch e.code {
             case .fileReadNoPermission, .fileWriteNoPermission:
-                return "Permesso negato su \(path). Con App Sandbox attiva imposta «User Selected File» su Lettura/Scrittura e scegli di nuovo la cartella (Impostazioni ▸ Cambia cartella); oppure rimuovi App Sandbox da Signing & Capabilities."
+                return "Permesso negato su \(path). Scegli di nuovo la cartella (Impostazioni ▸ Cambia cartella): l'accesso si perde se la cartella viene spostata o l'app viene reinstallata."
             case .fileReadNoSuchFile:
                 return "File non trovato: \(path)"
             default:

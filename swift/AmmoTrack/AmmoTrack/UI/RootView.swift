@@ -1,8 +1,9 @@
 //
 //  RootView.swift
 //
-//  Finestra principale: il selettore di pagina in alto (Inserimento · Dati · Armi) e le tre pagine,
-//  disposte in fila e fatte scorrere come "pagine" (come nell'altra app, nella direzione della bolla di vetro).
+//  Finestra principale: il selettore di pagina in alto (Inserimento · Dati · Armi), alto, con il simbolo sopra
+//  e la scritta sotto come la barra delle pagine dell'iPhone, e le tre pagine, disposte in fila e fatte scorrere
+//  come "pagine" (nella direzione della bolla di vetro).
 //
 
 import SwiftUI
@@ -65,57 +66,60 @@ struct RootView: View {
 
     // MARK: Barra superiore
 
+    /// Altezza del selettore di pagina: alto, con il simbolo sopra e la scritta sotto, come la barra delle pagine dell'iPhone.
+    let pageBarHeight: CGFloat = 52
+    /// Altezza delle icone nel selettore: i simboli di sistema e la Beretta sono alti uguale.
+    let pageIconHeight: CGFloat = 18
+
     /// Selettore di pagina al centro (i pulsanti rosso/giallo/verde della finestra restano liberi a sinistra).
+    /// Le voci sono bianche e diventano verdi solo sotto la bolla di vetro.
     var topBar: some View {
         HStack {
             Spacer()
             GlassSegmented(options: AppPage.allCases,
                            selection: $page,
-                           segmentWidth: 128) { p, selected in
-                HStack(spacing: 7) {
-                    pageIcon(p, selected: selected)
+                           segmentWidth: 128,
+                           height: pageBarHeight) { p, selected in
+                VStack(spacing: 2) {
+                    pageIcon(p)
+                        .frame(height: pageIconHeight)
                     Text(p.title)
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .font(.system(size: 11, weight: selected ? .semibold : .medium))
                 }
-                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.68))
             }
             Spacer()
         }
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .frame(height: 60)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .frame(height: pageBarHeight + 18)
     }
-    /// Icona della pagina nel selettore: la Beretta per Armi, il simbolo di sistema per le altre.
-    /// Altezza comune delle icone del selettore: i simboli di sistema e la Beretta sono alti uguale.
-    let pageIconHeight: CGFloat = 20
-    /// Di quanti punti si alzano le icone del selettore rispetto al centro della voce.
-    let pageIconLift: CGFloat = 2
 
     /// Icona della pagina nel selettore: la Beretta per Armi, il simbolo di sistema per le altre.
     @ViewBuilder
-        func pageIcon(_ p: AppPage, selected: Bool) -> some View {
-            if p == .weapons {
-                beretta(selected: selected)
-            } else {
-                Image(systemName: p.symbol)
-                    .font(.system(size: pageIconHeight, weight: .semibold))
-                    .offset(y: -pageIconLift)          // solo i simboli di sistema: la Beretta è già più alta
-            }
+    func pageIcon(_ p: AppPage) -> some View {
+        if p == .weapons {
+            beretta
+        } else {
+            Image(systemName: p.symbol)
+                .font(.system(size: pageIconHeight - 2, weight: .semibold))
         }
-    /// La Beretta già disegnata (bianca), attenuata come il testo quando la voce non è selezionata.
-       @ViewBuilder
-       private func beretta(selected: Bool) -> some View {
-           let h = pageIconHeight
-           if let bitmap = BerettaBitmap.image(height: h, tint: .white) {
-               Image(decorative: bitmap, scale: 3)
-                   .resizable()
-                   .interpolation(.high)
-                   .frame(width: h * BerettaIcon.aspectRatio, height: h)
-                   .opacity(selected ? 1 : 0.68)
-           } else {
-               BerettaIcon(height: h)                  // ripiego: vettoriale
-           }
-       }
+    }
+
+    /// La Beretta già disegnata, come immagine "template": prende il colore del selettore
+    /// (bianca fuori dalla bolla, verde sotto la bolla), come le icone di sistema.
+    @ViewBuilder
+    private var beretta: some View {
+        let h = pageIconHeight
+        if let bitmap = BerettaBitmap.image(height: h, tint: .white) {
+            Image(decorative: bitmap, scale: 3)
+                .renderingMode(.template)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: h * BerettaIcon.aspectRatio, height: h)
+        } else {
+            BerettaIcon(height: h)                  // ripiego: vettoriale
+        }
+    }
 
     /// Problemi di lettura/scrittura (rosso) o avvisi (arancione): visibili in tutte le pagine.
     @ViewBuilder
