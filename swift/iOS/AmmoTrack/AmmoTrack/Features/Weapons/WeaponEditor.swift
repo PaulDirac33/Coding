@@ -258,8 +258,11 @@ struct WeaponEditor: View {
             }
             separator
             fieldRow {
-                TextField("Matricola", text: $serial)
-                    .font(.body.monospacedDigit())
+                LabeledContent("Matricola") {
+                    TextField("Non indicata", text: $serial)
+                        .font(.body.monospacedDigit())
+                        .multilineTextAlignment(.trailing)
+                }
             }
             separator
             fieldRow {
