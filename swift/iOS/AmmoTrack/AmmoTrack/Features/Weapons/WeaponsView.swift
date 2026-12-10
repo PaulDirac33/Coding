@@ -262,63 +262,19 @@ struct WeaponCard: View {
         }
     }
 
+    /// Spazio fra la scheda della foto e quella delle info.
+    private let pairGap: CGFloat = 8
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            picture
-            Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
-                .font(.system(size: 17, weight: .semibold))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .center)
-            ViewThatFits(in: .horizontal) {
-                // Tutto su una riga: calibro, qualifica e matricola.
-                HStack(spacing: 8) {
-                    caliberCapsule
-                    qualificationCapsule
-                    serialPair
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
-                // Riga troppo corta (matricola lunga): matricola sotto, centrata.
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        caliberCapsule
-                        Spacer(minLength: 8)
-                        qualificationCapsule
-                    }
-                    serialPair
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-                // Scheda strettissima: una voce per riga, centrate.
-                VStack(spacing: 8) {
-                    caliberCapsule
-                    qualificationCapsule
-                    serialPair
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
-            }
-
-            Rectangle()
-                .fill(Palette.line)
-                .frame(height: 1)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(statsText)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(detailText.isEmpty ? " " : detailText)
-                    .font(.caption)
-                    .foregroundStyle(Palette.muted)
-            }
+        VStack(spacing: pairGap) {
+            infoCard
+            pictureCard
         }
-        .padding(14)
-        .liquidGlass(cornerRadius: 22)
         .opacity(weapon.isArchived ? 0.6 : 1)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture { onEdit(cardFrame) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Apre la modifica dell'arma")
-        .contextMenu {
-            Button("Modifica…") { onEdit(cardFrame) }
-        }
+        .accessibilityAction { onEdit(cardFrame) }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first(where: { $0.isFileURL }) else { return false }
             attach(url)
@@ -328,6 +284,99 @@ struct WeaponCard: View {
         }
     }
 
+    // MARK: Le due schede
+
+    /// Scheda di sotto: solo la foto, con il bordo di 14 pt su tutti i lati.
+    /// Il tocco apre la modifica in qualsiasi punto; tenendo premuto compare «Modifica…».
+    private var pictureCard: some View {
+        picture
+            .padding(14)
+            .liquidGlass(cornerRadius: 22)
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .onTapGesture { onEdit(cardFrame) }
+            .contextMenu {
+                Button("Modifica…") { onEdit(cardFrame) }
+            }
+    }
+
+    /// Scheda di sopra: nome, capsule, riga e colpi/uscite, tutto centrato.
+    /// Larga quanto il suo contenuto e centrata sopra la foto; se il contenuto è troppo largo per la foto
+    /// (nome o matricola lunghi) occupa tutta la larghezza, con le capsule su più righe come prima.
+    private var infoCard: some View {
+        ViewThatFits(in: .horizontal) {
+            infoContent(compact: true)
+                .fixedSize(horizontal: true, vertical: false)
+            infoContent(compact: false)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(14)
+        .liquidGlass(cornerRadius: 22)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture { onEdit(cardFrame) }
+        .contextMenu {
+            Button("Modifica…") { onEdit(cardFrame) }
+        }
+    }
+
+    private func infoContent(compact: Bool) -> some View {
+        VStack(spacing: 12) {
+            Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
+                .font(.system(size: 17, weight: .semibold))
+                .lineLimit(1)
+            if compact {
+                HStack(spacing: 8) {
+                    caliberCapsule
+                    qualificationCapsule
+                    serialPair
+                }
+            } else {
+                capsuleRows
+            }
+
+            Rectangle()
+                .fill(Palette.line)
+                .frame(height: 1)
+
+            VStack(spacing: 2) {
+                Text(statsText)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(detailText.isEmpty ? " " : detailText)
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+            }
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    /// Capsule su più righe, per quando non stanno tutte su una (le stesse opzioni di prima).
+    private var capsuleRows: some View {
+        ViewThatFits(in: .horizontal) {
+            // Tutto su una riga: calibro, qualifica e matricola.
+            HStack(spacing: 8) {
+                caliberCapsule
+                qualificationCapsule
+                serialPair
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            // Riga troppo corta (matricola lunga): matricola sotto, centrata.
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    caliberCapsule
+                    Spacer(minLength: 8)
+                    qualificationCapsule
+                }
+                serialPair
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            // Scheda strettissima: una voce per riga, centrate.
+            VStack(spacing: 8) {
+                caliberCapsule
+                qualificationCapsule
+                serialPair
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
     /// La foto, in proporzione 16:10. Il clic è della scheda intera; si può trascinare un file sulla scheda.
     private var picture: some View {
         Color.clear
