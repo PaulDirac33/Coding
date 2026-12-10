@@ -222,7 +222,7 @@ struct WeaponEditor: View {
 
     private var detailsBlock: some View {
         VStack(spacing: 0) {
-            fieldRow { TextField("Nome (es. Glock 34)", text: $name) }
+            fieldRow { TextField("Nome (es. Beretta 92)", text: $name) }
             separator
             fieldRow {
                 LabeledContent("Calibro") {

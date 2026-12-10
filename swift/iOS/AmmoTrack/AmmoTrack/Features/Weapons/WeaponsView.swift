@@ -236,30 +236,42 @@ struct WeaponCard: View {
         if let d = totals?.lastDate { parts.append("Ultimo uso: \(dayText(d))") }
         return parts.joined(separator: " · ")
     }
+    /// Riga «Qualifica» / «Matricola»: scritta a sinistra e valore in una capsula di vetro a destra.
+    /// Se il valore manca resta solo «non indicata» in grigio (la riga tiene la stessa altezza).
+    private func infoRow(_ label: String, value: String?, tint: Color?, textColor: Color,
+                         monospaced: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.white.opacity(0.85))
+            Spacer(minLength: 6)
+            if let value {
+                CardCapsule(text: value, tint: tint, textColor: textColor, monospaced: monospaced)
+            } else {
+                Text("non indicata")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.muted)
+            }
+        }
+        .frame(minHeight: 26)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             picture
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
                     .font(.system(size: 17, weight: .semibold))
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                Text(store.config.caliberName(weapon.caliberID))
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.white.opacity(0.12)))
+                CardCapsule(text: store.config.caliberName(weapon.caliberID),
+                            tint: nil, textColor: Color.white)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(weapon.qualification.map { "Qualifica \($0.label.lowercased())" } ?? "Qualifica non indicata")
-                    .font(.system(size: 13))
-                    .foregroundStyle(weapon.qualification == nil ? Palette.muted : Color.white.opacity(0.85))
-                    .lineLimit(1)
-                Text(weapon.serial.isEmpty ? "Matricola non indicata" : "Matricola \(weapon.serial)")
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(weapon.serial.isEmpty ? Palette.muted : Color.white.opacity(0.85))
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 8) {
+                infoRow("Qualifica", value: weapon.qualification?.label,
+                        tint: Palette.militaryGreen, textColor: Color.white)
+                infoRow("Matricola", value: weapon.serial.isEmpty ? nil : weapon.serial,
+                        tint: Color.white, textColor: Palette.militaryGreen, monospaced: true)
             }
 
             Rectangle()
@@ -316,5 +328,26 @@ struct WeaponCard: View {
             return
         }
         onError(store.saveWeapon(weapon, newImage: jpeg, removeImage: false))
+    }
+}
+
+/// Capsula di vetro della scheda arma (calibro, qualifica, matricola): lo stesso vetro dei tasti dei fogli,
+/// ma senza `interactive`, perché il tocco è della scheda intera.
+struct CardCapsule: View {
+    let text: String
+    let tint: Color?
+    let textColor: Color
+    var monospaced: Bool = false
+
+    var body: some View {
+        let base = Font.system(size: 13, weight: .semibold)
+        Text(text)
+            .font(monospaced ? base.monospacedDigit() : base)
+            .foregroundStyle(textColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 26)
+            .glassEffect(tint.map { Glass.regular.tint($0) } ?? Glass.regular, in: Capsule())
     }
 }
