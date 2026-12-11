@@ -310,9 +310,6 @@ struct WeaponCard: View {
                 .onTapGesture { onEdit(cardFrame) }
         }
         .background { glassLayer }
-        .contextMenu {
-            Button("Modifica…") { onEdit(cardFrame) }
-        }
         .opacity(weapon.isArchived ? 0.6 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
