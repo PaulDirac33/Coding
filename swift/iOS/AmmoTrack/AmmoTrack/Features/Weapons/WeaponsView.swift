@@ -38,6 +38,7 @@ struct WeaponsView: View {
     @State private var editing: WeaponEditorTarget? = nil
     @State private var showArchived = false
     @State private var actionError: String? = nil
+    @State private var caliberFilter: CaliberFilter = .all
 
     private let columns = [GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 18)]
 
@@ -50,7 +51,37 @@ struct WeaponsView: View {
     }
 
     private var visibleWeapons: [Weapon] {
-        showArchived ? activeWeapons + archivedWeapons : activeWeapons
+        let list = showArchived ? activeWeapons + archivedWeapons : activeWeapons
+        guard let cid = effectiveFilter.caliberID else { return list }
+        return list.filter { $0.caliberID == cid }
+    }
+
+    // MARK: Filtro per calibro (come nella pagina Dati)
+
+    private var caliberOptions: [CaliberFilter] {
+        [CaliberFilter.all] + store.config.calibers.map { CaliberFilter.caliber($0.id) }
+    }
+
+    /// Se il calibro filtrato non esiste più, vale «Tutte».
+    private var effectiveFilter: CaliberFilter {
+        if case .caliber(let id) = caliberFilter, store.config.caliber(id) == nil { return .all }
+        return caliberFilter
+    }
+
+    private func filterTitle(_ f: CaliberFilter) -> String {
+        switch f {
+        case .all: return "Tutte"
+        case .caliber(let id): return store.config.caliberName(id)
+        }
+    }
+
+    /// Tutte · 9×21 · 22 LR …  (iPad: 92 pt a voce, a sinistra, come nella pagina Dati; iPhone: tutta la larghezza)
+    private var caliberSelector: some View {
+        GlassSegmented(selection: $caliberFilter,
+                       items: caliberOptions,
+                       title: { filterTitle($0) })
+            .frame(maxWidth: CGFloat(caliberOptions.count) * 92)
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 
     /// Colpi, uscite e ultimo utilizzo per arma (su tutto il registro).
@@ -73,6 +104,7 @@ struct WeaponsView: View {
                 emptyState
             } else {
                 grid
+                caliberSelector
             }
         }
         .padding(.horizontal, 16)
@@ -241,7 +273,7 @@ struct WeaponCard: View {
     private var caliberCapsule: some View {
         if !weapon.caliberID.isEmpty {
             CardCapsule(text: store.config.caliberName(weapon.caliberID),
-                        tint: Color(white: 0.25), textColor: Color.white)
+                        tint: Palette.militaryGreen, textColor: Color.white)
         }
     }
 
@@ -249,7 +281,7 @@ struct WeaponCard: View {
     @ViewBuilder
     private var qualificationCapsule: some View {
         if let q = weapon.qualification {
-            CardCapsule(text: q.label, tint: Palette.militaryGreen, textColor: Color.white)
+            CardCapsule(text: q.label, tint: Color(white: 0.25), textColor: Color.white)
         }
     }
 
