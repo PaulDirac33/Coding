@@ -27,6 +27,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)               // lascia vedere lo sfondo mimetico
+        .containerBackground(for: .navigation) { AppBackground() }
         .buttonStyle(.borderless)                       // ogni pulsante nella sua riga ha il suo tocco
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
