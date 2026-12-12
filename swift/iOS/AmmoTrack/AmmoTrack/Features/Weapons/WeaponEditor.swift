@@ -245,7 +245,8 @@ struct WeaponEditor: View {
             fieldRow {
                 LabeledContent("Qualifica") {
                     CheckPicker(selection: $qualification,
-                                values: [WeaponQualification?.none] + WeaponQualification.allCases.map { Optional($0) }) { q in
+                                values: [WeaponQualification?.none] + WeaponQualification.allCases.map { Optional($0) },
+                                smooth: true) { q in
                         q?.label ?? "Non indicata"
                     }
                 }

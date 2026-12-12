@@ -292,12 +292,14 @@ struct CheckPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let values: [Value]
     let title: (Value) -> String
+    let smooth: Bool        // NUOVO
 
     @Environment(\.isEnabled) private var isEnabled
 
-    init(selection: Binding<Value>, values: [Value], title: @escaping (Value) -> String) {
+    init(selection: Binding<Value>, values: [Value], smooth: Bool = false, title: @escaping (Value) -> String) {
         _selection = selection
         self.values = values
+        self.smooth = smooth
         self.title = title
     }
 
@@ -316,7 +318,16 @@ struct CheckPicker<Value: Hashable>: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Text(values.contains(selection) ? title(selection) : "—")
+                // Con smooth il tasto ha sempre la larghezza della voce più lunga (testi nascosti, invisibili):
+                // cambiando voce non cambia più dimensione e la scritta nuova compare subito, vicino alle frecce.
+                ZStack(alignment: .trailing) {
+                    if smooth {
+                        ForEach(values, id: \.self) { v in
+                            Text(title(v)).hidden()
+                        }
+                    }
+                    Text(values.contains(selection) ? title(selection) : "—")
+                }
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote.weight(.semibold))
             }
