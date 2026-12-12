@@ -231,7 +231,7 @@ struct SettingsView: View {
             Text("Ogni scrittura è atomica (il file non resta mai a metà) e prima di ogni modifica o cancellazione l'app copia il registro in Backup/ (ultime 60 copie; una al giorno anche per i semplici inserimenti). Se un file non si riesce a leggere, l'app non lo sovrascrive.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Le matricole sono dati sensibili: la cartella resta tua (locale o iCloud privato), niente servizi di terze parti. Tienila fuori dal repository Git.")
+            Text("Le matricole sono dati sensibili: la cartella resta tua (locale o iCloud privato), niente servizi di terze parti.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
