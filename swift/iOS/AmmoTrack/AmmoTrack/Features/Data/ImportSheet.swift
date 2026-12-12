@@ -68,7 +68,7 @@ struct ImportSheet: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Palette.desert)
                             .opacity(c.id == caliberID ? 1 : 0)
-                        Text(c.name)
+                        Text(c.displayName)
                             .font(.system(size: 14, weight: c.id == caliberID ? .semibold : .medium))
                             .foregroundStyle(Color.white)
                             .lineLimit(1)

@@ -293,13 +293,16 @@ struct CheckPicker<Value: Hashable>: View {
     let values: [Value]
     let title: (Value) -> String
     let smooth: Bool        // NUOVO
+    let menuTitle: ((Value) -> String)?    // NUOVO: nome mostrato nelle voci del menù aperto (nil = si usa title)
 
     @Environment(\.isEnabled) private var isEnabled
 
-    init(selection: Binding<Value>, values: [Value], smooth: Bool = false, title: @escaping (Value) -> String) {
+    init(selection: Binding<Value>, values: [Value], smooth: Bool = false,
+         menuTitle: ((Value) -> String)? = nil, title: @escaping (Value) -> String) {
         _selection = selection
         self.values = values
         self.smooth = smooth
+        self.menuTitle = menuTitle
         self.title = title
     }
 
@@ -310,9 +313,9 @@ struct CheckPicker<Value: Hashable>: View {
                     selection = value
                 } label: {
                     if value == selection {
-                        Label(title(value), systemImage: "checkmark")
+                        Label((menuTitle ?? title)(value), systemImage: "checkmark")
                     } else {
-                        Text(title(value))
+                        Text((menuTitle ?? title)(value))
                     }
                 }
             }
