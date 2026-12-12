@@ -165,7 +165,7 @@ struct DataView: View {
     /// 3 mesi · 6 mesi · 1 anno · Tutto
     var periodSelector: some View {
         GlassSegmented(selection: $period,
-                       items: Array(Period.allCases),
+                       items: Array(Period.allCases.reversed()),
                        title: { $0.rawValue })
     }
 
