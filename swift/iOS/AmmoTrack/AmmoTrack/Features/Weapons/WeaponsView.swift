@@ -45,6 +45,11 @@ struct WeaponsView: View {
     private var activeWeapons: [Weapon] {
         store.config.weapons.filter { !$0.isArchived }
     }
+    /// Armi in uso: solo quelle del calibro scelto se il filtro è attivo.
+    private var inUseCount: Int {
+        guard let cid = effectiveFilter.caliberID else { return activeWeapons.count }
+        return activeWeapons.filter { $0.caliberID == cid }.count
+    }
 
     private var archivedWeapons: [Weapon] {
         store.config.weapons.filter { $0.isArchived }
@@ -130,9 +135,23 @@ struct WeaponsView: View {
     }
 
     private var countText: some View {
-        Text("\(activeWeapons.count) in uso")
-            .font(.callout)
-            .foregroundStyle(Palette.muted)
+        HStack(spacing: 6) {
+            if let cid = effectiveFilter.caliberID {
+                Text(store.config.caliberLongName(cid))
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .transition(.opacity)
+            }
+            Text("\(inUseCount) in uso")
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(.opacity)
+        }
+        .font(.callout)
+        .foregroundStyle(Palette.muted)
+        .animation(.easeInOut(duration: 0.3), value: effectiveFilter.caliberID)
+        .animation(.easeInOut(duration: 0.3), value: inUseCount)
     }
 
     private var archivedToggle: some View {
