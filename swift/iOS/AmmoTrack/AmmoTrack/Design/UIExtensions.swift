@@ -284,3 +284,59 @@ struct WeaponLogo: View {
         }
     }
 }
+// MARK: - Menù di scelta con la spunta verde
+
+/// Come un `Picker` a menù (valore e frecce ↑↓), ma la voce scelta ha la spunta verde,
+/// come nel filtro delle armi in pagina Dati.
+struct CheckPicker<Value: Hashable>: View {
+    @Binding var selection: Value
+    let values: [Value]
+    let title: (Value) -> String
+    let smooth: Bool        // NUOVO
+    let menuTitle: ((Value) -> String)?    // NUOVO: nome mostrato nelle voci del menù aperto (nil = si usa title)
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(selection: Binding<Value>, values: [Value], smooth: Bool = false,
+         menuTitle: ((Value) -> String)? = nil, title: @escaping (Value) -> String) {
+        _selection = selection
+        self.values = values
+        self.smooth = smooth
+        self.menuTitle = menuTitle
+        self.title = title
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(values, id: \.self) { value in
+                Button {
+                    selection = value
+                } label: {
+                    if value == selection {
+                        Label((menuTitle ?? title)(value), systemImage: "checkmark")
+                    } else {
+                        Text((menuTitle ?? title)(value))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                // Con smooth il tasto ha sempre la larghezza della voce più lunga (testi nascosti, invisibili):
+                // cambiando voce non cambia più dimensione e la scritta nuova compare subito, vicino alle frecce.
+                ZStack(alignment: .trailing) {
+                    if smooth {
+                        ForEach(values, id: \.self) { v in
+                            Text(title(v)).hidden()
+                        }
+                    }
+                    Text(values.contains(selection) ? title(selection) : "—")
+                }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(isEnabled ? Palette.militaryGreenLight : Palette.muted)
+        }
+        .menuOrder(.fixed)
+        .tint(Palette.militaryGreenLight)
+    }
+}

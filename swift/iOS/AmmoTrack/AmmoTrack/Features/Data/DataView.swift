@@ -56,6 +56,8 @@ struct DataView: View {
     @State var period: Period = .all
     @State var weaponFilter: String? = nil
     @State var entryFilter: EntryFilter? = nil     // nil = nessuno · .shots = solo spari · .reloaded = solo ricariche · .bought = solo acquisti
+    @State var appliedWeaponFilter: String? = nil      // NUOVO: filtro usato da lista, contatore e grafici (si aggiorna a menù chiuso)
+    @State var appliedEntryFilter: EntryFilter? = nil  // NUOVO
     @State var editing: EditorTarget? = nil
     @State var showImport = false
     @State var exporting = false
@@ -90,6 +92,13 @@ struct DataView: View {
 
     /// true se è attivo un qualunque filtro del menù (arma, solo ricariche, solo acquisti).
     var isFilterActive: Bool { weaponFilter != nil || entryFilter != nil }
+    
+    /// Larghezza della scritta del tasto del filtro armi (stessi 14 pt del tasto): il tasto è largo quanto lei + 28, al massimo 190.
+    var weaponTextWidth: CGFloat {
+        let font = UIFont.systemFont(ofSize: 14, weight: isFilterActive ? .semibold : .medium)
+        let width = (weaponFilterName as NSString).size(withAttributes: [.font: font]).width
+        return min(162, ceil(width) + 2)
+    }
 
     /// Righe del registro dopo i filtri, dalla più recente.
     var filteredRows: [LedgerRow] {
@@ -97,8 +106,8 @@ struct DataView: View {
         let cid = effectiveFilter.caliberID
         let selected = store.ledger.rows.filter { r in
             if let cid, r.movement.caliberID != cid { return false }
-            if let w = weaponFilter, r.movement.weaponID != w { return false }
-            if let p = entryFilter, !p.matches(r.movement) { return false }
+            if let w = appliedWeaponFilter, r.movement.weaponID != w { return false }
+            if let p = appliedEntryFilter, !p.matches(r.movement) { return false }
             if let since, r.movement.date < since { return false }
             return true
         }
@@ -166,8 +175,6 @@ struct DataView: View {
             // Resta sempre nella vista: nei Grafici si richiude e si nasconde, ma non viene tolta e rimessa.
             HStack(spacing: 10) {
                 weaponMenu
-                    .id(weaponFilterName)        // NUOVO: a ogni nome diverso il tasto nasce già della larghezza giusta
-                    .transition(.opacity)        // NUOVO: dissolvenza tra il tasto vecchio e quello nuovo
                 actionsMenu
             }
             .frame(height: mode == .registry ? 40 : 0)
@@ -234,13 +241,13 @@ struct DataView: View {
             Text(weaponFilterName)
                 .font(.system(size: 14, weight: isFilterActive ? .semibold : .medium))
                 .foregroundStyle(isFilterActive ? Color.white : Color.white.opacity(0.75))
-                .contentTransition(.opacity)                                        // ← AGGIUNGI
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .padding(.horizontal, 14)
-                .frame(width: 190, height: 40)
-                .animation(.easeInOut(duration: 0.35), value: weaponFilterName)    // ← AGGIUNGI
+                .frame(width: weaponTextWidth)                    // la scritta ha già la larghezza finale: non si deforma
+                .animation(nil, value: weaponTextWidth)
+                .frame(width: weaponTextWidth + 28, height: 40)   // il tasto segue la scritta (14 pt per lato) e si anima
                 .glassCapsule()
+                .frame(width: 190, height: 40)                    // zona fissa del menù: il menù di sistema non vede mai cambiare dimensioni
                 .contentShape(Capsule())
         }
         .menuIndicator(.hidden)
@@ -251,7 +258,13 @@ struct DataView: View {
         Button {
             // Aspetto che il menù finisca di chiudersi: finché si chiude il tasto mostra ancora il testo vecchio,
             // quindi la dissolvenza non si vedrebbe, e la lista si ricostruirebbe nello stesso istante (scatti).
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { action() }
+            // Cambio subito il filtro (il tasto mostra subito il nome giusto); lista, contatore e grafici
+            // lo applicano dopo che il menù si è chiuso, per non far scattare la chiusura.
+            withAnimation(.easeInOut(duration: 0.25)) { action() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                appliedWeaponFilter = weaponFilter
+                appliedEntryFilter = entryFilter
+            }
         } label: {
             if selected {
                 Label(title, systemImage: "checkmark")

@@ -38,11 +38,17 @@ struct WeaponsView: View {
     @State private var editing: WeaponEditorTarget? = nil
     @State private var showArchived = false
     @State private var actionError: String? = nil
+    @State private var caliberFilter: CaliberFilter = .all
 
     private let columns = [GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 18)]
 
     private var activeWeapons: [Weapon] {
         store.config.weapons.filter { !$0.isArchived }
+    }
+    /// Armi in uso: solo quelle del calibro scelto se il filtro è attivo.
+    private var inUseCount: Int {
+        guard let cid = effectiveFilter.caliberID else { return activeWeapons.count }
+        return activeWeapons.filter { $0.caliberID == cid }.count
     }
 
     private var archivedWeapons: [Weapon] {
@@ -50,7 +56,37 @@ struct WeaponsView: View {
     }
 
     private var visibleWeapons: [Weapon] {
-        showArchived ? activeWeapons + archivedWeapons : activeWeapons
+        let list = showArchived ? activeWeapons + archivedWeapons : activeWeapons
+        guard let cid = effectiveFilter.caliberID else { return list }
+        return list.filter { $0.caliberID == cid }
+    }
+
+    // MARK: Filtro per calibro (come nella pagina Dati)
+
+    private var caliberOptions: [CaliberFilter] {
+        [CaliberFilter.all] + store.config.calibers.map { CaliberFilter.caliber($0.id) }
+    }
+
+    /// Se il calibro filtrato non esiste più, vale «Tutte».
+    private var effectiveFilter: CaliberFilter {
+        if case .caliber(let id) = caliberFilter, store.config.caliber(id) == nil { return .all }
+        return caliberFilter
+    }
+
+    private func filterTitle(_ f: CaliberFilter) -> String {
+        switch f {
+        case .all: return "Tutte"
+        case .caliber(let id): return store.config.caliberName(id)
+        }
+    }
+
+    /// Tutte · 9×21 · 22 LR …  (iPad: 92 pt a voce, a sinistra, come nella pagina Dati; iPhone: tutta la larghezza)
+    private var caliberSelector: some View {
+        GlassSegmented(selection: $caliberFilter,
+                       items: caliberOptions,
+                       title: { filterTitle($0) })
+            .frame(maxWidth: CGFloat(caliberOptions.count) * 92)
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 
     /// Colpi, uscite e ultimo utilizzo per arma (su tutto il registro).
@@ -73,6 +109,7 @@ struct WeaponsView: View {
                 emptyState
             } else {
                 grid
+                caliberSelector
             }
         }
         .padding(.horizontal, 16)
@@ -98,9 +135,23 @@ struct WeaponsView: View {
     }
 
     private var countText: some View {
-        Text("\(activeWeapons.count) in uso")
-            .font(.callout)
-            .foregroundStyle(Palette.muted)
+        HStack(spacing: 6) {
+            if let cid = effectiveFilter.caliberID {
+                Text(store.config.caliberLongName(cid))
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .transition(.opacity)
+            }
+            Text("\(inUseCount) in uso")
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(.opacity)
+        }
+        .font(.callout)
+        .foregroundStyle(Palette.muted)
+        .animation(.easeInOut(duration: 0.3), value: effectiveFilter.caliberID)
+        .animation(.easeInOut(duration: 0.3), value: inUseCount)
     }
 
     private var archivedToggle: some View {
@@ -236,55 +287,53 @@ struct WeaponCard: View {
         if let d = totals?.lastDate { parts.append("Ultimo uso: \(dayText(d))") }
         return parts.joined(separator: " · ")
     }
+    /// Calibro: solo la capsula, senza scritta.
+    @ViewBuilder
+    private var caliberCapsule: some View {
+        if !weapon.caliberID.isEmpty {
+            CardCapsule(text: store.config.caliberName(weapon.caliberID),
+                        tint: Palette.militaryGreen, textColor: Color.white)
+        }
+    }
+
+    /// Qualifica: solo la capsula, senza scritta (se non è indicata non compare).
+    @ViewBuilder
+    private var qualificationCapsule: some View {
+        if let q = weapon.qualification {
+            CardCapsule(text: q.label, tint: Color(white: 0.25), textColor: Color.white)
+        }
+    }
+
+    /// Matricola: solo la capsula, senza scritta (se non è indicata non compare).
+    @ViewBuilder
+    private var serialPair: some View {
+        if !weapon.serial.isEmpty {
+            CardCapsule(text: weapon.serial, tint: Color.white,
+                        textColor: Palette.militaryGreen, monospaced: true)
+        }
+    }
+
+    /// Distanza fra la scheda info e quella della foto: quasi a contatto.
+    private let pairGap: CGFloat = 0
+    /// Sotto questa distanza il vetro delle due schede si fonde (stesso meccanismo dei tasti dei fogli).
+    /// Più alto = fusione più marcata; sotto `pairGap` le due schede tornano separate.
+    private let mergeSpacing: CGFloat = 50
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            picture
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                Text(store.config.caliberName(weapon.caliberID))
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.white.opacity(0.12)))
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(weapon.qualification.map { "Qualifica \($0.label.lowercased())" } ?? "Qualifica non indicata")
-                    .font(.system(size: 13))
-                    .foregroundStyle(weapon.qualification == nil ? Palette.muted : Color.white.opacity(0.85))
-                    .lineLimit(1)
-                Text(weapon.serial.isEmpty ? "Matricola non indicata" : "Matricola \(weapon.serial)")
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(weapon.serial.isEmpty ? Palette.muted : Color.white.opacity(0.85))
-                    .lineLimit(1)
-            }
-
-            Rectangle()
-                .fill(Palette.line)
-                .frame(height: 1)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(statsText)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(detailText.isEmpty ? " " : detailText)
-                    .font(.caption)
-                    .foregroundStyle(Palette.muted)
-            }
+        VStack(spacing: pairGap) {
+            pictureLayout
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .onTapGesture { onEdit(cardFrame) }
+            infoLayout
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .onTapGesture { onEdit(cardFrame) }
         }
-        .padding(14)
-        .liquidGlass(cornerRadius: 22)
+        .background { glassLayer }
         .opacity(weapon.isArchived ? 0.6 : 1)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture { onEdit(cardFrame) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Apre la modifica dell'arma")
-        .contextMenu {
-            Button("Modifica…") { onEdit(cardFrame) }
-        }
+        .accessibilityAction { onEdit(cardFrame) }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first(where: { $0.isFileURL }) else { return false }
             attach(url)
@@ -294,6 +343,105 @@ struct WeaponCard: View {
         }
     }
 
+    // MARK: Le due schede (contenuto) e il loro vetro fuso
+
+    /// Il solo vetro delle due schede, dietro al contenuto. Stanno nello stesso contenitore
+    /// (uno per arma), quindi si fondono fra loro ma non con le schede delle altre armi.
+    /// Il contenuto delle capsule resta fuori dal contenitore, così le capsule non si fondono nella scheda.
+    private var glassLayer: some View {
+        GlassEffectContainer(spacing: mergeSpacing) {
+            VStack(spacing: pairGap) {
+                // Stessa misura della scheda foto (16:10 + bordo 14 pt).
+                Color.clear
+                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                    .padding(14)
+                    .liquidGlass(cornerRadius: 22)
+                // Stessa misura della scheda info, ma invisibile: serve solo a dare la forma al vetro.
+                infoLayout
+                    .hidden()
+                    .liquidGlass(cornerRadius: 22)
+            }
+        }
+    }
+
+    /// Scheda di sopra: nome, capsule, riga e colpi/uscite, tutto centrato (senza vetro, lo dà `glassLayer`).
+    /// Larga quanto il suo contenuto e centrata sopra la foto; se il contenuto è troppo largo per la foto
+    /// (nome o matricola lunghi) occupa tutta la larghezza, con le capsule su più righe come prima.
+    private var infoLayout: some View {
+        ViewThatFits(in: .horizontal) {
+            infoContent(compact: true)
+                .fixedSize(horizontal: true, vertical: false)
+            infoContent(compact: false)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(14)
+    }
+
+    /// Scheda di sotto: solo la foto, con il bordo di 14 pt su tutti i lati (senza vetro, lo dà `glassLayer`).
+    private var pictureLayout: some View {
+        picture
+            .padding(14)
+    }
+
+    private func infoContent(compact: Bool) -> some View {
+        VStack(spacing: 12) {
+            Text(weapon.name.isEmpty ? "Senza nome" : weapon.name)
+                .font(.system(size: 17, weight: .semibold))
+                .lineLimit(1)
+            if compact {
+                HStack(spacing: 8) {
+                    caliberCapsule
+                    qualificationCapsule
+                    serialPair
+                }
+            } else {
+                capsuleRows
+            }
+
+            Rectangle()
+                .fill(Palette.line)
+                .frame(height: 1)
+
+            VStack(spacing: 2) {
+                Text(statsText)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(detailText.isEmpty ? " " : detailText)
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+            }
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    /// Capsule su più righe, per quando non stanno tutte su una (le stesse opzioni di prima).
+    private var capsuleRows: some View {
+        ViewThatFits(in: .horizontal) {
+            // Tutto su una riga: calibro, qualifica e matricola.
+            HStack(spacing: 8) {
+                caliberCapsule
+                qualificationCapsule
+                serialPair
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            // Riga troppo corta (matricola lunga): matricola sotto, centrata.
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    caliberCapsule
+                    Spacer(minLength: 8)
+                    qualificationCapsule
+                }
+                serialPair
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            // Scheda strettissima: una voce per riga, centrate.
+            VStack(spacing: 8) {
+                caliberCapsule
+                qualificationCapsule
+                serialPair
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
     /// La foto, in proporzione 16:10. Il clic è della scheda intera; si può trascinare un file sulla scheda.
     private var picture: some View {
         Color.clear
@@ -316,5 +464,25 @@ struct WeaponCard: View {
             return
         }
         onError(store.saveWeapon(weapon, newImage: jpeg, removeImage: false))
+    }
+}
+
+/// Capsula di vetro della scheda arma (calibro, qualifica, matricola): lo stesso vetro dei tasti dei fogli,
+/// ma senza `interactive`, perché il tocco è della scheda intera.
+struct CardCapsule: View {
+    let text: String
+    let tint: Color?
+    let textColor: Color
+    var monospaced: Bool = false
+
+    var body: some View {
+        let base = Font.system(size: 13, weight: .semibold)
+        Text(text)
+            .font(monospaced ? base.monospacedDigit() : base)
+            .foregroundStyle(textColor)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 26)
+            .glassEffect(tint.map { Glass.regular.tint($0) } ?? Glass.regular, in: Capsule())
     }
 }
