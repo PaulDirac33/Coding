@@ -13,7 +13,6 @@ import UniformTypeIdentifiers
 struct ImportSheet: View {
     @EnvironmentObject var store: DataStore
     @Environment(\.dismiss) private var dismiss
-    @State private var caliberOpen = false
     @State private var caliberID = ""
     @State private var choosing = false
     
@@ -32,61 +31,51 @@ struct ImportSheet: View {
         return store.movements.filter { $0.id.hasPrefix(r.idPrefix) }.count
     }
 
+    /// Calibro del foglio: menù di sistema (si apre anche tenendo premuto). Chiuso mostra il nome corto,
+    /// aperto le voci hanno il nome lungo.
     private var caliberPicker: some View {
-        Button {
-            withAnimation(.smooth(duration: 0.25)) { caliberOpen.toggle() }
-        } label: {
-            HStack(spacing: 8) {
-                Text(store.config.caliber(caliberID)?.name ?? "Calibro")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.black.opacity(0.75))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Palette.militaryGreen)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 32)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(Glass.regular.tint(Palette.desert).interactive(), in: Capsule())
-        .anchorPreference(key: CaliberAnchorKey.self, value: .bounds) { $0 }
-    }
-
-    /// La bolla con i calibri: larga quanto il suo contenuto, di vetro, senza freccia.
-    private var caliberBubble: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        Menu {
             ForEach(store.config.calibers) { c in
                 Button {
                     caliberID = c.id
-                    closeCaliberList()
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Palette.desert)
-                            .opacity(c.id == caliberID ? 1 : 0)
+                    if c.id == caliberID {
+                        Label(c.displayName, systemImage: "checkmark")
+                    } else {
                         Text(c.displayName)
-                            .font(.system(size: 14, weight: c.id == caliberID ? .semibold : .medium))
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
+        } label: {
+            // Zona fissa larga quanto il tasto più largo (copie nascoste): il menù di sistema non vede mai cambiare
+            // dimensioni mentre si chiude. Il tasto visibile si adatta al nome scelto, con un'animazione breve.
+            ZStack {
+                ForEach(store.config.calibers) { c in
+                    caliberPill(c.name).hidden()
+                }
+                caliberPill(store.config.caliber(caliberID)?.name ?? "Calibro")
+                    .glassEffect(Glass.regular.tint(Palette.desert), in: Capsule())
+                    .animation(.easeInOut(duration: 0.25), value: caliberID)
+            }
+            .contentShape(Capsule())
         }
-        .padding(6)
-        .fixedSize()
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .menuOrder(.fixed)
+        .menuIndicator(.hidden)
     }
 
-    private func closeCaliberList() {
-        withAnimation(.smooth(duration: 0.25)) { caliberOpen = false }
+    private func caliberPill(_ name: String) -> some View {
+        HStack(spacing: 8) {
+            Text(name)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.black.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Palette.militaryGreen)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 32)
     }
 
     /// Testo + calibro. Un testo nascosto, uguale a quello della pagina AmmoTrack, fa da misura:
@@ -159,23 +148,6 @@ struct ImportSheet: View {
                           tint: (report?.isConsistent ?? true) ? Palette.militaryGreen : Palette.warning) { runImport() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canImport)
-            }
-        }
-        .overlayPreferenceValue(CaliberAnchorKey.self) { anchor in
-            GeometryReader { proxy in
-                if caliberOpen, let anchor {
-                    let pill = proxy[anchor]
-                    ZStack(alignment: .topLeading) {
-                        Color.clear                                   // tocco fuori dalla bolla: la chiude
-                            .contentShape(Rectangle())
-                            .onTapGesture { closeCaliberList() }
-                        caliberBubble
-                            .alignmentGuide(.leading) { $0.width / 2 }    // centrata sulla pillola
-                            .alignmentGuide(.top) { $0.height + 8 }       // si apre sopra, a 8 pt
-                            .offset(x: pill.midX, y: pill.minY)
-                            .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
-                    }
-                }
             }
         }
         .onAppear {
@@ -337,12 +309,5 @@ struct ImportSheet: View {
         } else {
             dismiss()
         }
-    }
-}
-/// Posizione della pillola del calibro, per mettere la bolla della scelta sopra di essa.
-nonisolated struct CaliberAnchorKey: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? { nil }
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = value ?? nextValue()
     }
 }
