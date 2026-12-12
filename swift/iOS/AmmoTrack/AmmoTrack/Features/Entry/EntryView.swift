@@ -515,12 +515,11 @@ struct EntryView: View {
                     calendarPill(time.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Orario",
                                  tint: Color.white,
                                  textColor: Palette.militaryGreen,
-                                 id: "timeButton") {
-                        if time == nil { time = Date() }          // primo tocco: propone l'ora attuale
-                        showTimePicker = true
-                    }
-                    .popover(isPresented: $showTimePicker) {
-                        timePopover.presentationCompactAdaptation(.popover)
+                                 id: "timeButton") {}
+                    .overlay {                               // selettore di sistema, invisibile, sopra il tasto
+                        DatePicker("Orario", selection: timeBinding, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                            .colorMultiply(.clear)
                     }
                 }
                 calendarPill("Oggi", id: "todayButton") {

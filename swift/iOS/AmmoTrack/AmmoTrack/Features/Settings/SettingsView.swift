@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var choosingFolder = false
     @State private var showImport = false
     @State private var newName = ""
+    @State private var newFullName = ""
     @State private var newReload = true
     @State private var error: String? = nil
 
@@ -27,6 +28,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)               // lascia vedere lo sfondo mimetico
+        .containerBackground(for: .navigation) { AppBackground() }
         .buttonStyle(.borderless)                       // ogni pulsante nella sua riga ha il suo tocco
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
@@ -145,6 +147,7 @@ struct SettingsView: View {
     private func addCaliber() {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
+        let full = newFullName.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = Caliber.slug(name)
         let reload = newReload
         let failure = store.mutateConfig({ cfg in
@@ -154,11 +157,22 @@ struct SettingsView: View {
                 id = "\(base)-\(n)"
                 n += 1
             }
-            cfg.calibers.append(Caliber(id: id, name: name, limit: nil, allowsReload: reload))
+            cfg.calibers.append(Caliber(id: id, name: name, limit: nil, allowsReload: reload,
+                                        fullName: full.isEmpty ? nil : full))
             return nil
         })
         error = failure
-        if failure == nil { newName = "" }
+        if failure == nil {
+            newName = ""
+            newFullName = ""
+        }
+    }
+
+    /// La "x" tra due numeri diventa il segno per: "9x19" → "9×19".
+    private func withTimesSign(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<=\d)( ?)[xX]( ?)(?=\d)"#,
+                                  with: "$1×$2",
+                                  options: .regularExpression)
     }
 
     private var calibersSection: some View {
@@ -184,6 +198,10 @@ struct SettingsView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 TextField("Nuovo calibro (es. 9×19)", text: $newName)
+                    .onChange(of: newName) { _, value in newName = withTimesSign(value) }
+                TextField("Nome completo (es. 9 × 19 mm Luger)", text: $newFullName)
+                    .autocorrectionDisabled()
+                    .onChange(of: newFullName) { _, value in newFullName = withTimesSign(value) }
                 HStack {
                     Toggle("Ricaricabile", isOn: $newReload)
                         .toggleStyle(.switch)
@@ -213,7 +231,7 @@ struct SettingsView: View {
             Text("Ogni scrittura è atomica (il file non resta mai a metà) e prima di ogni modifica o cancellazione l'app copia il registro in Backup/ (ultime 60 copie; una al giorno anche per i semplici inserimenti). Se un file non si riesce a leggere, l'app non lo sovrascrive.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Le matricole sono dati sensibili: la cartella resta tua (locale o iCloud privato), niente servizi di terze parti. Tienila fuori dal repository Git.")
+            Text("Le matricole sono dati sensibili: la cartella resta tua (locale o iCloud privato), niente servizi di terze parti.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

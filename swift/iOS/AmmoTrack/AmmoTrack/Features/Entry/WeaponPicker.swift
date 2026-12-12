@@ -1253,11 +1253,14 @@ private final class PickerOverlayController: UIViewController, UIGestureRecogniz
                            options: [.beginFromCurrentState]) {
                 self.glass.frame = end
             } completion: { _ in
-                // Scambio nello stesso fotogramma: il tasto vero torna e il banner sparisce subito.
-                // Se restano insieme anche per pochi ms ci sono due vetri sovrapposti: il vetro del banner
-                // diventa grigio e rifrange il logo del tasto che gli sta sotto (il «lampeggio» alla chiusura).
+                // Prima sparisce il vetro del banner, poi torna il tasto: i due vetri non stanno mai insieme.
+                // La scritta del banner resta sopra per un attimo, così non si vede un buco.
+                self.glass.isHidden = true
                 self.reveal.coversButton = false
-                completion()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    completion()
+                }
             }
             // La scritta del tasto sfuma di nuovo in cima mentre il vetro si richiude.
             try? await Task.sleep(for: .milliseconds(180))
