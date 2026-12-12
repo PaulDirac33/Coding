@@ -120,14 +120,15 @@ struct MovementEditor: View {
             Group {
                 fieldRow {
                     LabeledContent("Tipo") {
-                        CheckPicker(selection: $kind, values: Array(MovementKind.allCases)) { $0.label }
+                        CheckPicker(selection: $kind, values: Array(MovementKind.allCases), smooth: true) { $0.label }
                     }
                 }
                 separator
                 fieldRow {
                     LabeledContent("Calibro") {
                         CheckPicker(selection: $caliberID,
-                                    values: (caliberID.isEmpty ? [""] : []) + store.config.calibers.map(\.id)) { id in
+                                    values: (caliberID.isEmpty ? [""] : []) + store.config.calibers.map(\.id),
+                                    smooth: true) { id in
                             id.isEmpty ? "—" : store.config.caliberName(id)
                         }
                     }
@@ -136,7 +137,7 @@ struct MovementEditor: View {
                     separator
                     fieldRow {
                         LabeledContent("Provenienza") {
-                            CheckPicker(selection: $provenance, values: Array(Provenance.allCases)) { $0.label }
+                            CheckPicker(selection: $provenance, values: Array(Provenance.allCases), smooth: true) { $0.label }
                         }
                     }
                 }
@@ -164,7 +165,7 @@ struct MovementEditor: View {
                     separator
                     fieldRow {
                         LabeledContent("Arma") {
-                            CheckPicker(selection: $weaponID, values: [""] + weaponsForCaliber.map(\.id)) { id in
+                            CheckPicker(selection: $weaponID, values: [""] + weaponsForCaliber.map(\.id), smooth: true) { id in
                                 id.isEmpty ? "Nessuna" : (store.config.weapons.first(where: { $0.id == id })?.name ?? id)
                             }
                         }

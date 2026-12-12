@@ -227,7 +227,8 @@ struct WeaponEditor: View {
             fieldRow {
                 LabeledContent("Calibro") {
                     CheckPicker(selection: $caliberID,
-                                values: (caliberID.isEmpty ? [""] : []) + store.config.calibers.map(\.id)) { id in
+                                values: (caliberID.isEmpty ? [""] : []) + store.config.calibers.map(\.id),
+                                smooth: true) { id in
                         id.isEmpty ? "—" : store.config.caliberName(id)
                     }
                     .disabled(movementCount > 0)
